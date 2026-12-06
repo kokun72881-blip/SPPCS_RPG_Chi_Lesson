@@ -99,7 +99,7 @@ npm run test:rules
 ```bash
 node scripts/classroom-load-test.mjs \
   --apiKey=... \
-  --databaseURL=https://sppcs-cd51e-default-rtdb.firebaseio.com \
+  --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app \
   --projectId=sppcs-cd51e
 ```
 
@@ -137,11 +137,12 @@ Cursor 環境若無有效 Firebase 憑證：**標示未執行**，不得宣稱�
 
 ## 11. 部署步驟
 
-1. 填妥 `FIREBASE_WEB_CONFIG`  
-2. 啟用 Anonymous Authentication  
-3. `firebase deploy --only database`  
-4. 部署 Hosting / GitHub Pages  
-5. 老師建立 Session → QR → 依狀態機操作  
+1. 填妥 `FIREBASE_WEB_CONFIG`（`apiKey` / `appId` / `messagingSenderId` 不可為 `YOUR_*`）
+2. `databaseURL` 使用：`https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app`
+3. 啟用 Anonymous Authentication  
+4. `firebase deploy --only database`  
+5. 部署 Hosting / GitHub Pages  
+6. 老師建立 Session → QR → 依狀態機操作  
 
 ## 12. 回滾
 

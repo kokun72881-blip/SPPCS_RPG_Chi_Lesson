@@ -14,7 +14,7 @@
  * Run:
  *   node scripts/classroom-load-test.mjs \
  *     --apiKey=XXX \
- *     --databaseURL=https://sppcs-cd51e-default-rtdb.firebaseio.com \
+ *     --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app \
  *     --projectId=sppcs-cd51e
  *
  * Optional:
@@ -172,7 +172,7 @@ async function main() {
     console.error('[HKPark Sync] 未執行 40-client 壓力測試（缺少 --apiKey / --databaseURL）。');
     console.error('Model: 1 teacher + 39 students = 40 connections');
     console.error('Example:');
-    console.error('  node scripts/classroom-load-test.mjs --apiKey=... --databaseURL=https://xxx.firebaseio.com --projectId=sppcs-cd51e');
+    console.error('  node scripts/classroom-load-test.mjs --apiKey=... --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app --projectId=sppcs-cd51e');
     process.exit(2);
   }
 

@@ -2420,16 +2420,26 @@
        * Firebase Web App config（請在 Firebase Console → Project settings → Your apps 複製填入）
        * 必填：apiKey / authDomain / databaseURL / projectId / appId
        * Anonymous Authentication 必須啟用，課堂才能取得穩定 uid。
+       * databaseURL 必須使用實際區域（本專案為 asia-southeast1），不可用預設 .firebaseio.com。
        */
       const FIREBASE_WEB_CONFIG = {
         apiKey: 'YOUR_API_KEY',
         authDomain: 'sppcs-cd51e.firebaseapp.com',
-        databaseURL: 'https://sppcs-cd51e-default-rtdb.firebaseio.com',
+        databaseURL: 'https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app',
         projectId: 'sppcs-cd51e',
         storageBucket: 'sppcs-cd51e.appspot.com',
         messagingSenderId: 'YOUR_SENDER_ID',
         appId: 'YOUR_APP_ID'
       };
+
+      function firebaseConfigLooksPlaceholder() {
+        const cfg = FIREBASE_WEB_CONFIG || {};
+        const bad = function (v) {
+          const s = String(v || '');
+          return !s || /^YOUR_/i.test(s) || s.indexOf('YOUR_') === 0;
+        };
+        return bad(cfg.apiKey) || bad(cfg.appId) || bad(cfg.messagingSenderId);
+      }
 
       function getGroupDisplayTitle(roomId) {
         if (roomId === 'SOLO') return '老師試玩組';
@@ -3486,6 +3496,14 @@
         if (typeof firebase === 'undefined' || !firebase.initializeApp) {
           setConnectionState('fatal-error', 'firebase-sdk-missing');
           showToast('無法載入 Firebase，請檢查網絡後重新整理。多人模式不可使用本機房間。', 5000);
+          return;
+        }
+
+        if (firebaseConfigLooksPlaceholder()) {
+          diagnostics.lastErrorCode = 'auth/api-key-not-valid';
+          setConnectionState('fatal-error', 'firebase-config-placeholder');
+          syncLog('auth failure', 'placeholder FIREBASE_WEB_CONFIG — fill apiKey/appId from Console');
+          showToast('尚未填入 Firebase Web config（仍是 YOUR_API_KEY）。請到 Firebase Console → Project settings → Your apps 複製 apiKey／appId／messagingSenderId 到 index.html，並啟用 Anonymous Authentication。', 9000);
           return;
         }
 

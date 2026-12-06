@@ -4,7 +4,9 @@
 
 ## 課堂雲端部署（重點）
 
-1. 填妥 `index.html` 內 `FIREBASE_WEB_CONFIG`
+1. 填妥 `index.html` 內 `FIREBASE_WEB_CONFIG`（不可留下 `YOUR_API_KEY` / `YOUR_APP_ID`）
+   - Firebase Console → Project settings → Your apps → 複製 Web config
+   - `databaseURL` 必須為區域網址：`https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app`
 2. Firebase Console 啟用 **Anonymous Authentication**
 3. 部署規則：`firebase deploy --only database`（使用 `database.rules.json`）
 4. 老師按「🎓 建立課堂 Session」→ 學生掃 QR 進**連線等候室** →「開放角色認領」→「全班開始活動」
@@ -34,7 +36,7 @@ npm run test:rules
 npm install
 node scripts/classroom-load-test.mjs \
   --apiKey=YOUR_KEY \
-  --databaseURL=https://sppcs-cd51e-default-rtdb.firebaseio.com \
+  --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app \
   --projectId=sppcs-cd51e
 ```
 
