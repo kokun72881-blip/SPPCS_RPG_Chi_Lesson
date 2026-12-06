@@ -1,0 +1,5064 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
+  <title>小小導賞員：香港公園尋頁記</title>
+
+  <!-- Firebase Compat 10.7.1 SDK (Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+  <!-- 溫潤中文字體（支援離線自動回退至 iPad 原生 PingFang HK） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==========================================================================
+       1. 水彩繪本設計系統（Design Tokens）
+       注意：書寫卡片與原生 <textarea> 嚴禁使用 transform / backdrop-filter /
+       touch-action: none / user-select: none，確保 iPad Apple Pencil 零延遲！
+       ========================================================================== */
+    :root {
+      --bg-paper: #fdf9f0;
+      --bg-paper-deep: #f3ebda;
+      --card-bg: #fffdf8;
+      --ink-main: #2a332a;
+      --ink-muted: #5d6a5d;
+      --sage-main: #4a8556;
+      --sage-dark: #315e3a;
+      --sage-soft: #e6f3e8;
+      --teal-main: #3d849c;
+      --teal-soft: #e4f3f7;
+      --coral-main: #dc7242;
+      --coral-soft: #fdf0e7;
+      --berry-main: #c45464;
+      --berry-soft: #fcebef;
+      --amber-main: #c78f28;
+      --amber-soft: #fcf4df;
+      --border-soft: #dfd5be;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --font-sans: "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", -apple-system, sans-serif;
+      --font-serif: "Noto Serif TC", "Songti TC", "PingFang HK", serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      color: var(--ink-main);
+      background-color: var(--bg-paper);
+      background-image:
+        radial-gradient(circle at 8% 12%, rgba(114, 179, 132, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 92% 18%, rgba(86, 162, 194, 0.14) 0%, transparent 40%),
+        radial-gradient(circle at 80% 88%, rgba(235, 165, 92, 0.14) 0%, transparent 44%);
+      background-attachment: scroll;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    button {
+      font-family: var(--font-sans);
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: rgba(74, 133, 86, 0.18);
+    }
+
+    /* ==========================================================================
+       2. 頂部導覽列 & 固定狀態浮動標籤
+       ========================================================================== */
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      background: #fffcf4;
+      border-bottom: 2px solid var(--border-soft);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--sage-dark);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      border: 1.5px solid transparent;
+    }
+
+    .status-pill.cloud {
+      background: var(--sage-soft);
+      color: var(--sage-dark);
+      border-color: #b7d9be;
+    }
+
+    .status-pill.local {
+      background: var(--teal-soft);
+      color: #255d73;
+      border-color: #b2d7e6;
+    }
+
+    .top-right-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-ghost-sm {
+      background: #fff;
+      border: 1.5px solid var(--border-soft);
+      color: var(--ink-main);
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-ghost-sm:hover {
+      background: var(--bg-paper-deep);
+    }
+
+    /* 遊戲中右上角持久浮動角色徽章 */
+    .floating-role-badge {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: #2f5c3a;
+      color: #fff;
+      border: 2px solid #f7d58b;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(47, 92, 58, 0.2);
+    }
+
+    .floating-role-badge.visible {
+      display: inline-flex;
+    }
+
+    .floating-role-badge .room-chip {
+      background: rgba(255, 255, 255, 0.22);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+    }
+
+    /* ==========================================================================
+       3. 主容器、卡片與按鈕系統
+       ========================================================================== */
+    .app-container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 18px 16px 64px;
+    }
+
+    .view-section {
+      display: none;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    .story-card {
+      background: var(--card-bg);
+      border: 2px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 14px rgba(92, 80, 56, 0.06);
+    }
+
+    .section-heading {
+      font-family: var(--font-serif);
+      font-size: 1.45rem;
+      margin: 0 0 8px;
+      color: var(--sage-dark);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sub-desc {
+      margin: 0 0 16px;
+      color: var(--ink-muted);
+      font-size: 1rem;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #569763 0%, #417a4d 100%);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 24px;
+      font-size: 1.06rem;
+      font-weight: 800;
+      box-shadow: 0 4px 0 #2d5a37;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 52px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.04);
+    }
+
+    .btn-primary:disabled {
+      background: #c5cec6;
+      color: #6f7c70;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    /* 全隊出發按鈕：等待中（柔和琥珀色，仍可點擊以顯示欠缺提示）vs 準備就緒（發光翠綠色） */
+    .btn-launch {
+      border: none;
+      border-radius: 16px;
+      padding: 15px 28px;
+      font-size: 1.12rem;
+      font-weight: 900;
+      min-height: 56px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-launch.waiting {
+      background: linear-gradient(180deg, #e5b769 0%, #cf9a44 100%);
+      color: #4a3107;
+      box-shadow: 0 4px 0 #9f7024;
+    }
+
+    .btn-launch.ready {
+      background: linear-gradient(180deg, #3fb465 0%, #28934b 100%);
+      color: #fff;
+      box-shadow: 0 4px 0 #1a6b35, 0 0 18px rgba(45, 179, 90, 0.45);
+    }
+
+    .btn-secondary {
+      background: #fff;
+      color: var(--ink-main);
+      border: 2px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 12px 20px;
+      font-size: 1rem;
+      font-weight: 700;
+      min-height: 50px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-paper-deep);
+    }
+
+    .btn-orange {
+      background: linear-gradient(180deg, #ea8444 0%, #d46a2a 100%);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 24px;
+      font-size: 1.06rem;
+      font-weight: 800;
+      box-shadow: 0 4px 0 #a34c19;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 52px;
+    }
+
+    .btn-orange:disabled {
+      background: #d9cfc4;
+      color: #7d7369;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .btn-blue {
+      background: linear-gradient(180deg, #4b94b4 0%, #377896 100%);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 22px;
+      font-size: 1.02rem;
+      font-weight: 800;
+      box-shadow: 0 4px 0 #24576f;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 50px;
+    }
+
+    /* ==========================================================================
+       4. 大廳與房間認領介面（完全無姓名輸入欄）
+       ========================================================================== */
+    .hero-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: linear-gradient(135deg, #f1f8ef 0%, #fffaf0 58%, #eaf5fa 100%);
+      border: 2px solid #cfe0cb;
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+
+    .hero-copy h2 {
+      font-family: var(--font-serif);
+      font-size: 1.68rem;
+      margin: 0 0 8px;
+      color: var(--sage-dark);
+    }
+
+    .hero-copy p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 1.02rem;
+      max-width: 650px;
+    }
+
+    .rooms-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .room-tile {
+      background: #fff;
+      border: 2px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 16px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .room-tile:hover {
+      border-color: var(--sage-main);
+      background: #f8fcf7;
+    }
+
+    .room-tile-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .room-number {
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--sage-dark);
+    }
+
+    .room-count-badge {
+      font-size: 0.84rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-paper-deep);
+      color: var(--ink-muted);
+    }
+
+    .room-count-badge.active-room {
+      background: var(--sage-soft);
+      color: var(--sage-dark);
+    }
+
+    .room-count-badge.full-room {
+      background: var(--coral-soft);
+      color: #a94c16;
+    }
+
+    .room-tile-status {
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+
+    /* 歸隊橫幅（房間已出發時顯示） */
+    .rejoin-banner {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #e7f7ec;
+      border: 2.5px solid #49a868;
+      border-radius: 16px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+    }
+
+    .rejoin-banner.visible {
+      display: flex;
+    }
+
+    /* 4 個角色並排認領卡 */
+    .roles-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin: 16px 0 20px;
+    }
+
+    .role-claim-btn {
+      background: #fff;
+      border: 2.5px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 16px 14px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 172px;
+    }
+
+    .role-claim-btn.role-1 { border-top: 6px solid #4a8556; }
+    .role-claim-btn.role-2 { border-top: 6px solid #3d849c; }
+    .role-claim-btn.role-3 { border-top: 6px solid #dc7242; }
+    .role-claim-btn.role-4 { border-top: 6px solid #c45464; }
+
+    .role-claim-btn.claimed-by-me {
+      background: #edf9ef;
+      border-color: #4a8556;
+    }
+
+    .role-claim-btn.claimed-by-other {
+      background: #f5f2eb;
+      border-color: #d6cebd;
+      opacity: 0.88;
+    }
+
+    .role-num-tag {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .role-title-main {
+      font-size: 1.08rem;
+      font-weight: 900;
+      color: var(--ink-main);
+      line-height: 1.3;
+    }
+
+    .role-desc {
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+      line-height: 1.45;
+      flex: 1;
+    }
+
+    .role-owner-pill {
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      background: var(--bg-paper-deep);
+      color: var(--ink-muted);
+      align-self: flex-start;
+    }
+
+    .role-claim-btn.claimed-by-me .role-owner-pill {
+      background: #4a8556;
+      color: #fff;
+    }
+
+    .role-claim-btn.claimed-by-other .role-owner-pill {
+      background: #6c7a6d;
+      color: #fff;
+    }
+
+    .lobby-readiness-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: #fbf7ec;
+      border: 2px dashed var(--border-soft);
+      border-radius: 16px;
+      padding: 14px 18px;
+    }
+
+    .readiness-checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .check-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.92rem;
+      font-weight: 800;
+      background: #f2ebe0;
+      color: #7c674f;
+    }
+
+    .check-chip.ok {
+      background: var(--sage-soft);
+      color: var(--sage-dark);
+    }
+
+    .teacher-solo-bar {
+      margin-top: 18px;
+      padding: 14px 18px;
+      background: #f7f4ea;
+      border: 1.5px dashed #cfc4aa;
+      border-radius: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* ==========================================================================
+       5. 水彩互動地圖與波波飛行舞台
+       ========================================================================== */
+    .map-stage-wrapper {
+      background: #f5f0df;
+      border: 3px solid #d5c7a7;
+      border-radius: 20px;
+      padding: 12px;
+      margin-bottom: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .park-map-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 14px;
+      background: #eef6e7;
+    }
+
+    .map-spot-node {
+      cursor: pointer;
+    }
+
+    .map-spot-node:hover .spot-ring {
+      stroke-width: 5;
+    }
+
+    .station-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .station-pick-card {
+      background: #fff;
+      border: 2.5px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .station-pick-card.selected {
+      border-color: var(--sage-main);
+      background: #f3faf4;
+    }
+
+    .station-pick-card h3 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.25rem;
+      color: var(--sage-dark);
+    }
+
+    .station-pick-card p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--ink-muted);
+      flex: 1;
+    }
+
+    /* ==========================================================================
+       6. 協作寫作工作台 — Apple Pencil 隨手寫極致流暢優化區
+       嚴格遵守：無 transform、無 backdrop-filter、無 touch-action: none、
+       無 user-select: none！
+       ========================================================================== */
+    .step-progress-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fffdf8;
+      border: 2px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+    }
+
+    .step-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .step-pill {
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      border: 2px solid var(--border-soft);
+      background: #f7f3e8;
+      color: var(--ink-muted);
+    }
+
+    .step-pill.current {
+      background: var(--sage-main);
+      border-color: var(--sage-main);
+      color: #fff;
+    }
+
+    .step-pill.done {
+      background: var(--sage-soft);
+      border-color: #9dc8a5;
+      color: var(--sage-dark);
+    }
+
+    /* 純靜態書寫主容器 */
+    .writing-card {
+      background: #fffdf8;
+      border: 2px solid var(--border-soft);
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 18px;
+    }
+
+    .route-hint-box {
+      background: #eef7f0;
+      border-left: 5px solid var(--sage-main);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 0.98rem;
+      color: #294b30;
+    }
+
+    .senses-selector-box {
+      background: #f5f9fc;
+      border: 2px solid #c5deeb;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .senses-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .sense-toggle-btn {
+      background: #fff;
+      border: 2px solid #bcd4e0;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: #2f5467;
+      min-height: 48px;
+    }
+
+    .sense-toggle-btn.selected {
+      background: var(--teal-main);
+      border-color: var(--teal-main);
+      color: #fff;
+    }
+
+    .writing-field-block {
+      background: #fbf8ef;
+      border: 2px solid #dfd6c1;
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 24px;
+    }
+
+    .writing-field-block.role-accent-1 { border-left: 6px solid #4a8556; }
+    .writing-field-block.role-accent-2 { border-left: 6px solid #3d849c; }
+    .writing-field-block.role-accent-3 { border-left: 6px solid #dc7242; }
+    .writing-field-block.role-accent-4 { border-left: 6px solid #c45464; }
+
+    .field-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .field-role-title {
+      font-size: 1.12rem;
+      font-weight: 900;
+      color: var(--ink-main);
+      margin: 0;
+    }
+
+    .field-owner-status {
+      font-size: 0.88rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--sage-soft);
+      color: var(--sage-dark);
+    }
+
+    .field-owner-status.readonly-tag {
+      background: #eee7d8;
+      color: #6b5e4c;
+    }
+
+    .field-owner-status.assist-tag {
+      background: var(--coral-soft);
+      color: #a94c16;
+    }
+
+    /* 工具列嚴格置於 textarea 上方、靠左對齊（防手掌誤觸） */
+    .pencil-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .tb-btn {
+      background: #fff;
+      border: 1.8px solid #cbbda3;
+      border-radius: 11px;
+      padding: 9px 13px;
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--ink-main);
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tb-btn:hover {
+      background: #f5efe1;
+    }
+
+    .tb-btn.tb-pencil-primary {
+      background: #eaf5ec;
+      border-color: #7ab085;
+      color: #24512e;
+    }
+
+    .tb-btn.tb-voice {
+      background: #eef6fa;
+      border-color: #8ab8ce;
+      color: #20526b;
+    }
+
+    .tb-btn.tb-tips {
+      background: #fdf4e3;
+      border-color: #dfb46b;
+      color: #7b4f12;
+    }
+
+    .tb-btn.tb-assist {
+      background: #fff4ec;
+      border-color: #e4a379;
+      color: #9e4714;
+      margin-left: auto;
+    }
+
+    .tb-btn.tb-assist.active {
+      background: #dc7242;
+      border-color: #c25f24;
+      color: #fff;
+    }
+
+    .pencil-tip-strip {
+      display: none;
+      background: #f2f9f3;
+      border: 1.5px solid #b8d8be;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      font-size: 0.9rem;
+      color: #2c4c33;
+      line-height: 1.55;
+    }
+
+    .pencil-tip-strip.open {
+      display: block;
+    }
+
+    .chips-drawer {
+      display: none;
+      background: #fffaf0;
+      border: 1.5px solid #e6cfa1;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .chips-drawer.open {
+      display: block;
+    }
+
+    .chips-drawer-title {
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #855515;
+      margin: 0 0 8px;
+    }
+
+    .chips-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .starter-chip {
+      background: #fff;
+      border: 1.5px solid #ddb974;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #4f3a18;
+      text-align: left;
+      line-height: 1.4;
+    }
+
+    .starter-chip:hover {
+      background: #fef3da;
+    }
+
+    .feel-templates-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .feel-template-btn {
+      background: #fff;
+      border: 2px solid #e7c2c8;
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: #5b2831;
+      line-height: 1.5;
+    }
+
+    .feel-template-btn:hover {
+      background: var(--berry-soft);
+    }
+
+    .feel-template-btn.active {
+      background: #fce7ec;
+      border-color: var(--berry-main);
+      font-weight: 800;
+    }
+
+    /* ==========================================================================
+       原生 Apple Pencil 書寫格（核心人體工學樣式）
+       - font-size: 22px（防止 iPadOS Safari 自動縮放）
+       - line-height: 44px（精準對齊米黃筆記格線）
+       - min-height: 190px（展開達 320px）
+       ========================================================================== */
+    .pencil-textarea {
+      display: block;
+      width: 100%;
+      min-height: 190px;
+      font-size: 22px;
+      line-height: 44px;
+      padding: 16px 20px;
+      color: #252d25;
+      background-color: #fffdf5;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 43px,
+        rgba(130, 162, 126, 0.30) 43px,
+        rgba(130, 162, 126, 0.30) 44px
+      );
+      background-attachment: local;
+      background-position: 0 16px;
+      border: 2.5px solid #b5c9b0;
+      border-radius: 16px;
+      resize: vertical;
+      outline: none;
+      font-family: var(--font-sans);
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+      touch-action: manipulation;
+      -webkit-appearance: none;
+      appearance: none;
+      box-shadow: inset 0 2px 4px rgba(70, 88, 66, 0.05);
+    }
+
+    .pencil-textarea:focus {
+      border-color: #4a8556;
+      background-color: #ffffff;
+    }
+
+    .pencil-textarea.expanded {
+      min-height: 320px;
+    }
+
+    .pencil-textarea[readonly] {
+      background-color: #f5f2e8;
+      color: #556054;
+      border-style: dashed;
+      border-color: #c8bfa9;
+    }
+
+    .pencil-textarea::placeholder {
+      color: #99a396;
+      font-size: 19px;
+    }
+
+    .field-metrics-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .metric-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .metric-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      background: #efe8d8;
+      color: #6b5b43;
+    }
+
+    .metric-pill.met {
+      background: var(--sage-soft);
+      color: var(--sage-dark);
+    }
+
+    .metric-pill.warn {
+      background: var(--berry-soft);
+      color: #9e3141;
+    }
+
+    .progress-track {
+      flex: 1;
+      min-width: 140px;
+      max-width: 280px;
+      height: 10px;
+      background: #e5decb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #dc7242;
+      border-radius: 999px;
+      transition: width 0.2s ease, background-color 0.2s ease;
+    }
+
+    .progress-fill.complete {
+      background: #4a8556;
+    }
+
+    .palm-rest-buffer {
+      margin-top: 16px;
+      margin-bottom: 24px;
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1.5px dashed #dcd2bc;
+      background: rgba(246, 240, 224, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8f8572;
+      font-size: 0.84rem;
+      pointer-events: none;
+    }
+
+    .step-nav-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 8px;
+    }
+
+    /* ==========================================================================
+       7. 底部「🎒 導賞靈感袋」即時合體遊記預覽
+       ========================================================================== */
+    .inspiration-bag {
+      background: #fff9ec;
+      border: 2.5px solid #e2c88e;
+      border-radius: 18px;
+      padding: 16px 20px;
+      margin-top: 12px;
+    }
+
+    .bag-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .bag-title {
+      font-family: var(--font-serif);
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: #7d5113;
+      margin: 0;
+    }
+
+    .bag-body {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1.5px dashed #e2c88e;
+      font-size: 1.05rem;
+      line-height: 1.9;
+      color: var(--ink-main);
+    }
+
+    .bag-body.collapsed {
+      display: none;
+    }
+
+    .bag-seg {
+      padding: 2px 4px;
+      border-radius: 6px;
+    }
+
+    .bag-seg-1 { background: rgba(74, 133, 86, 0.12); }
+    .bag-seg-2 { background: rgba(61, 132, 156, 0.12); }
+    .bag-seg-3 { background: rgba(220, 114, 66, 0.13); }
+    .bag-seg-4 { background: rgba(196, 84, 100, 0.12); }
+    .bag-placeholder { color: #a19683; font-style: italic; }
+
+    /* ==========================================================================
+       8. 廣東話全句語音輸入浮動橫幅
+       ========================================================================== */
+    .voice-banner {
+      display: none;
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(94vw, 720px);
+      background: #1f3c4d;
+      color: #fff;
+      border: 2.5px solid #79c0de;
+      border-radius: 18px;
+      padding: 16px 18px;
+      z-index: 90;
+      box-shadow: 0 10px 28px rgba(18, 42, 56, 0.34);
+    }
+
+    .voice-banner.active {
+      display: block;
+    }
+
+    .voice-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .voice-live-dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ff5c5c;
+      margin-right: 6px;
+      animation: voicePulse 1.1s infinite;
+    }
+
+    @keyframes voicePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .voice-preview-box {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 12px 14px;
+      min-height: 62px;
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 1.12rem;
+      line-height: 1.6;
+      margin-bottom: 12px;
+    }
+
+    .voice-interim {
+      color: #a9d9ee;
+    }
+
+    .voice-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    /* ==========================================================================
+       9. 完成頁：蓋印修復動畫、證書、遊記報告
+       ========================================================================== */
+    .repair-hero {
+      text-align: center;
+      background: linear-gradient(135deg, #fffdf4 0%, #eff8f0 100%);
+      border: 3px solid #d5c18d;
+      border-radius: 22px;
+      padding: 28px 22px;
+      margin-bottom: 20px;
+    }
+
+    .stamp-seal {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      border: 4px double #c45464;
+      color: #c45464;
+      background: rgba(255, 245, 246, 0.9);
+      font-family: var(--font-serif);
+      font-weight: 900;
+      margin: 0 auto 12px;
+      animation: stampPop 0.7s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+    }
+
+    @keyframes stampPop {
+      0% { opacity: 0; transform: scale(2.1) rotate(-22deg); }
+      70% { opacity: 1; transform: scale(0.92) rotate(-8deg); }
+      100% { opacity: 1; transform: scale(1) rotate(-10deg); }
+    }
+
+    .certificate-frame {
+      background: #fffdf5;
+      border: 4px double #c78f28;
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+
+    .certificate-frame h3 {
+      font-family: var(--font-serif);
+      font-size: 1.6rem;
+      color: #8f5f14;
+      margin: 0 0 10px;
+    }
+
+    .cert-roles-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .cert-role-card {
+      background: #fbf6e8;
+      border: 1.5px solid #e2cfa4;
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 0.9rem;
+    }
+
+    .travelogue-report-paper {
+      background: #fffef9;
+      border: 2px solid #d8ccb0;
+      border-radius: 18px;
+      padding: 26px 28px;
+      margin-bottom: 20px;
+    }
+
+    .travelogue-report-paper h3 {
+      font-family: var(--font-serif);
+      font-size: 1.5rem;
+      color: var(--sage-dark);
+      text-align: center;
+      margin: 0 0 16px;
+    }
+
+    .travelogue-full-text {
+      font-family: var(--font-serif);
+      font-size: 1.22rem;
+      line-height: 2.05;
+      text-indent: 2em;
+      color: #242b24;
+      margin: 0 0 20px;
+      white-space: pre-wrap;
+    }
+
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .breakdown-item {
+      background: #faf6eb;
+      border: 1.5px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .breakdown-item h4 {
+      margin: 0 0 6px;
+      font-size: 0.96rem;
+      color: var(--sage-dark);
+    }
+
+    .breakdown-item p {
+      margin: 0;
+      font-size: 0.96rem;
+      line-height: 1.65;
+    }
+
+    .completion-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 18px;
+    }
+
+    /* ==========================================================================
+       10. 全螢幕「🎤 小組匯報模式」（3 張簡報）
+       ========================================================================== */
+    .presentation-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: #f6efe0;
+      flex-direction: column;
+    }
+
+    .presentation-overlay.active {
+      display: flex;
+    }
+
+    .pres-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 22px;
+      background: #2f5c3a;
+      color: #fff;
+    }
+
+    .pres-stage {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .pres-slide {
+      width: min(960px, 100%);
+      background: #fffdf8;
+      border: 3px solid #d8c8a2;
+      border-radius: 24px;
+      padding: 34px 36px;
+      box-shadow: 0 10px 30px rgba(60, 50, 30, 0.12);
+    }
+
+    .pres-footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 14px 20px;
+      background: #efe6d2;
+      border-top: 2px solid #d8cab0;
+    }
+
+    /* ==========================================================================
+       11. 彈窗與 Toast
+       ========================================================================== */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(30, 38, 30, 0.55);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #fffdf8;
+      border: 2.5px solid var(--border-soft);
+      border-radius: 20px;
+      width: min(760px, 100%);
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 22px 24px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1.5px solid var(--border-soft);
+      padding-bottom: 10px;
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.3rem;
+      color: var(--sage-dark);
+    }
+
+    .email-input {
+      width: 100%;
+      padding: 11px 14px;
+      font-size: 1.05rem;
+      border: 2px solid #c5d4c0;
+      border-radius: 10px;
+      background: #fffef9;
+      color: var(--ink-main);
+    }
+
+    .email-step-box {
+      background: #faf6eb;
+      border: 1.8px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .email-step-title {
+      font-size: 1rem;
+      font-weight: 900;
+      color: var(--sage-dark);
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .email-input-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .email-input-row .email-input {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .email-method-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .email-method-card {
+      background: #fff;
+      border: 2px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .email-method-card.recommended {
+      border-color: #7ab085;
+      background: #f3faf4;
+    }
+
+    .email-method-info {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .email-method-info strong {
+      display: block;
+      font-size: 0.98rem;
+      color: var(--ink-main);
+    }
+
+    .email-method-info span {
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+
+    .no-outlook-guide {
+      background: #fff8e6;
+      border: 2px dashed #dfb46b;
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-top: 14px;
+      color: #5b3d0c;
+    }
+
+    .no-outlook-guide h4 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: #8a5409;
+    }
+
+    .no-outlook-guide ol {
+      margin: 0 0 10px;
+      padding-left: 20px;
+      font-size: 0.94rem;
+      line-height: 1.7;
+    }
+
+    .btn-copy-success {
+      background: #2f8f4e !important;
+      border-color: #267840 !important;
+      color: #fff !important;
+    }
+
+    .toast-box {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #273e2d;
+      color: #fff;
+      padding: 12px 22px;
+      border-radius: 999px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      z-index: 150;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      max-width: 92vw;
+      text-align: center;
+    }
+
+    .toast-box.show {
+      opacity: 1;
+    }
+
+    .archive-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .archive-card {
+      background: #faf6eb;
+      border: 1.5px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    /* ==========================================================================
+       12. 響應式佈局（iPad 橫向／直向與手機）
+       ========================================================================== */
+    @media (max-width: 900px) {
+      .rooms-grid { grid-template-columns: repeat(2, 1fr); }
+      .roles-grid { grid-template-columns: repeat(2, 1fr); }
+      .station-cards-grid { grid-template-columns: 1fr; }
+      .cert-roles-row { grid-template-columns: repeat(2, 1fr); }
+      .breakdown-grid { grid-template-columns: 1fr; }
+      .feel-templates-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .rooms-grid { grid-template-columns: 1fr; }
+      .roles-grid { grid-template-columns: 1fr; }
+      .writing-card { padding: 14px; }
+      .writing-field-block { padding: 14px; }
+      .pres-slide { padding: 20px 18px; }
+      .tb-btn.tb-assist { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 頂部導覽列 ==================== -->
+  <header class="top-bar">
+    <div class="brand-group">
+      <h1 class="brand-title">🐦 小小導賞員：香港公園尋頁記</h1>
+      <span id="syncStatusPill" class="status-pill local">⏳ 正在連線⋯⋯</span>
+    </div>
+
+    <div class="top-right-controls">
+      <button type="button" class="btn-ghost-sm" id="btnOpenArchiveTop">📚 作品庫 (<span id="archiveCountTop">0</span>)</button>
+      <button type="button" class="floating-role-badge" id="floatingRoleBadge" title="點擊隨時調整角色">
+        <span class="room-chip" id="badgeRoomText">4001室</span>
+        <span id="badgeRolesText">未認領角色</span>
+        <span>🔄</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 廣東話全句語音輸入浮動橫幅 ==================== -->
+  <div id="voiceBanner" class="voice-banner" role="dialog" aria-live="polite">
+    <div class="voice-header">
+      <div>
+        <span class="voice-live-dot"></span>
+        <strong id="voiceTargetLabel">正在進行廣東話全句語音輸入</strong>
+      </div>
+      <span style="font-size:0.85rem; color:#bfe2f2;">說完後請按「✅ 插入全句」</span>
+    </div>
+    <div class="voice-preview-box" id="voicePreviewBox">
+      <span id="voiceCommittedSpan"></span><span id="voiceInterimSpan" class="voice-interim">請開始用廣東話清晰說出句子⋯⋯</span>
+    </div>
+    <div class="voice-actions">
+      <button type="button" class="btn-secondary" style="min-height:42px; padding:8px 14px;" id="btnVoiceClear">🗑️ 清除重錄</button>
+      <button type="button" class="btn-secondary" style="min-height:42px; padding:8px 14px;" id="btnVoiceCancel">✖️ 取消</button>
+      <button type="button" class="btn-primary" style="min-height:42px; padding:8px 18px;" id="btnVoiceCommit">✅ 插入全句</button>
+    </div>
+  </div>
+
+  <!-- ==================== 主內容舞台 ==================== -->
+  <main class="app-container">
+
+    <!-- ==================== 視圖 1：組隊大廳（選房 & 認領 1–4 號角色） ==================== -->
+    <section id="viewLobby" class="view-section active">
+      <div class="hero-banner">
+        <div class="hero-copy">
+          <h2>歡迎加入香港公園尋頁小隊！</h2>
+          <p>小鳥<strong>波波</strong>的《香港公園導賞手冊》被微風吹散了！請同組 <strong>3 至 4 位同學</strong>選擇同一個房間，各自點選認領 <strong>1號至 4號同學</strong> 角色，按「全隊出發」就能直接飛進香港公園開始協作寫作！</p>
+        </div>
+        <div aria-hidden="true">
+          <!-- 小鳥波波水彩 SVG 吉祥物 -->
+          <svg width="112" height="96" viewBox="0 0 120 100">
+            <ellipse cx="62" cy="88" rx="34" ry="8" fill="#d7e4d1" />
+            <ellipse cx="60" cy="58" rx="32" ry="26" fill="#7ab879" />
+            <ellipse cx="62" cy="64" rx="22" ry="17" fill="#f7f4dc" />
+            <path d="M30 56 Q16 44 26 68 Q34 72 40 64 Z" fill="#5b9a5c" />
+            <circle cx="76" cy="40" r="18" fill="#7ab879" />
+            <circle cx="82" cy="37" r="6" fill="#fff" />
+            <circle cx="84" cy="37" r="3" fill="#233023" />
+            <polygon points="94,39 109,43 94,48" fill="#eb9b34" />
+            <path d="M60 28 Q76 14 91 27 Z" fill="#dc7242" />
+            <rect x="57" y="25" width="38" height="5" rx="2.5" fill="#b8571d" />
+            <path d="M62 52 Q76 58 88 50 L84 58 Q74 63 63 57 Z" fill="#c45464" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- 1A：選擇 4001–4008 房間（無需填寫任何名稱） -->
+      <div id="lobbyRoomPicker" class="story-card">
+        <h3 class="section-heading">🏡 選擇小組房間（4001 – 4008）</h3>
+        <p class="sub-desc">請同組同學直接點擊相同的房間號碼，系統會自動配對組別名稱，無需輸入名字。</p>
+        <div id="roomsGrid" class="rooms-grid"></div>
+      </div>
+
+      <!-- 1B：房間內認領 1–4 號角色 -->
+      <div id="lobbyRoleRoom" class="story-card" style="display:none;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 class="section-heading" style="margin-bottom:4px;">🚩 <span id="currentGroupTitleHeading">第 1 組（4001室）</span>：認領寫作角色</h3>
+            <p class="sub-desc" style="margin-bottom:0;">全隊需有 <strong>至少 3 人</strong> 在線，並認領全部 4 個角色即可出發！3 人小組每人先認領 1 個後，其中 1 位同學再點最後 1 個即可兼任。</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-ghost-sm" id="btnResetRoom">🔄 重置房間（開新一局）</button>
+            <button type="button" class="btn-secondary" style="min-height:42px; padding:8px 14px;" id="btnLeaveRoom">⬅️ 返回選房</button>
+          </div>
+        </div>
+
+        <!-- 若隊伍已出發，顯示即時歸隊按鈕 -->
+        <div id="rejoinBanner" class="rejoin-banner">
+          <div>
+            <strong style="color:#1b6633; font-size:1.05rem;">🚀 你的隊伍已經出發前往香港公園了！</strong>
+            <div style="font-size:0.9rem; color:#2f6b42;">點擊右側按鈕即可立刻歸隊繼續協作寫作。</div>
+          </div>
+          <button type="button" class="btn-launch ready" id="btnRejoinGame">🚀 隊伍已出發，立即歸隊！</button>
+        </div>
+
+        <!-- 4 個並排編號角色認領按鈕 -->
+        <div id="rolesGrid" class="roles-grid"></div>
+
+        <!-- 出發條件與「全隊出發」按鈕（始終可點擊，未達標時顯示清楚提示） -->
+        <div class="lobby-readiness-bar">
+          <div class="readiness-checks">
+            <span id="checkPlayersChip" class="check-chip">在線隊員：0 人（需至少 3 人）</span>
+            <span id="checkRolesChip" class="check-chip">已認領角色：0 / 4 個</span>
+          </div>
+          <button type="button" class="btn-launch waiting" id="btnStartExpedition">🚀 全隊出發（開始遊戲）</button>
+        </div>
+      </div>
+
+      <!-- 獨立老師單機試玩入口 -->
+      <div class="teacher-solo-bar">
+        <div style="font-size:0.92rem; color:var(--ink-muted);">
+          <strong>👩‍🏫 老師課堂示範／單人測試：</strong>免等 3 人組隊，一鍵認領全部 4 個角色直接進入香港公園地圖。
+        </div>
+        <button type="button" class="btn-secondary" style="min-height:44px; padding:8px 16px;" id="btnTeacherSolo">🧪 老師單機試玩（免等3人）</button>
+      </div>
+    </section>
+
+    <!-- ==================== 視圖 2：香港公園水彩互動地圖（單站探索） ==================== -->
+    <section id="viewMap" class="view-section">
+      <div class="story-card">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 class="section-heading" style="margin-bottom:4px;">🗺️ 香港公園水彩探索地圖（<span id="mapGroupLabel">第 1 組</span>）</h2>
+            <p class="sub-desc" style="margin-bottom:0;">請小組商量並點選 <strong>1 個景點</strong>，讓小鳥波波帶你們飛往現場開始協作寫作！</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span id="mapProgressBadge" class="status-pill cloud">探索進度：0 / 1 站</span>
+            <button type="button" class="btn-ghost-sm" id="btnBackToLobbyFromMap">⬅️ 回房間大廳</button>
+          </div>
+        </div>
+
+        <!-- 水彩 SVG 地圖 + 波波飛行軌跡 -->
+        <div class="map-stage-wrapper">
+          <svg id="parkMapSvg" class="park-map-svg" viewBox="0 0 800 460" role="img" aria-label="香港公園水彩地圖">
+            <defs>
+              <radialGradient id="watercolorGreen" cx="50%" cy="50%" r="55%">
+                <stop offset="0%" stop-color="#d7ebd1" />
+                <stop offset="100%" stop-color="#eef6e6" />
+              </radialGradient>
+              <radialGradient id="lakeGrad" cx="45%" cy="45%" r="55%">
+                <stop offset="0%" stop-color="#89cde3" />
+                <stop offset="100%" stop-color="#58a5c2" />
+              </radialGradient>
+            </defs>
+
+            <rect width="800" height="460" fill="#f3f7ea" />
+            <ellipse cx="220" cy="180" rx="220" ry="130" fill="url(#watercolorGreen)" opacity="0.85" />
+            <ellipse cx="600" cy="230" rx="230" ry="150" fill="#dfeed8" opacity="0.7" />
+            <ellipse cx="420" cy="360" rx="260" ry="110" fill="#e8f2de" opacity="0.75" />
+
+            <!-- 裝飾樹叢 -->
+            <g fill="#8cc084" opacity="0.55">
+              <circle cx="80" cy="120" r="32" /><circle cx="110" cy="105" r="24" />
+              <circle cx="385" cy="95" r="28" /><circle cx="415" cy="85" r="22" />
+              <circle cx="715" cy="110" r="34" /><circle cx="745" cy="135" r="24" />
+              <circle cx="670" cy="380" r="30" /><circle cx="710" cy="365" r="22" />
+            </g>
+
+            <!-- 手繪公園石板小徑 -->
+            <path d="M 145 380 Q 175 265 255 190" fill="none" stroke="#d5c095" stroke-width="14" stroke-linecap="round" />
+            <path d="M 145 380 Q 175 265 255 190" fill="none" stroke="#fff7e2" stroke-width="3" stroke-dasharray="8 8" />
+
+            <path d="M 145 380 Q 335 300 445 145" fill="none" stroke="#d5c095" stroke-width="14" stroke-linecap="round" />
+            <path d="M 145 380 Q 335 300 445 145" fill="none" stroke="#fff7e2" stroke-width="3" stroke-dasharray="8 8" />
+
+            <path d="M 145 380 Q 430 375 635 245" fill="none" stroke="#d5c095" stroke-width="14" stroke-linecap="round" />
+            <path d="M 145 380 Q 430 375 635 245" fill="none" stroke="#fff7e2" stroke-width="3" stroke-dasharray="8 8" />
+
+            <!-- 飛行虛線預覽 -->
+            <path id="flightArcPreview" d="" fill="none" stroke="#dc7242" stroke-width="4" stroke-dasharray="9 7" opacity="0" />
+
+            <!-- 起點：香港公園大門口 -->
+            <g transform="translate(145, 380)">
+              <circle cx="0" cy="0" r="36" fill="#fff7e5" stroke="#b98643" stroke-width="3" />
+              <text x="0" y="-4" text-anchor="middle" font-size="24">🏛️</text>
+              <text x="0" y="18" text-anchor="middle" font-size="12" font-weight="800" fill="#6b4b1f">起點</text>
+              <rect x="-70" y="42" width="140" height="28" rx="14" fill="#6d4c23" />
+              <text x="0" y="61" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">香港公園大門口</text>
+            </g>
+
+            <!-- 景點 1：人工湖 -->
+            <g class="map-spot-node" data-station="lake" transform="translate(255, 180)">
+              <ellipse cx="0" cy="6" rx="74" ry="44" fill="url(#lakeGrad)" opacity="0.88" />
+              <path d="M -32 8 Q -15 0 0 8 T 32 8" fill="none" stroke="#dff6ff" stroke-width="2.5" opacity="0.8" />
+              <circle class="spot-ring" cx="0" cy="0" r="42" fill="rgba(255,255,255,0.22)" stroke="#2b7190" stroke-width="3" />
+              <text x="0" y="8" text-anchor="middle" font-size="28">🏞️</text>
+              <rect x="-54" y="48" width="108" height="30" rx="15" fill="#2f7492" />
+              <text x="0" y="68" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">人工湖</text>
+            </g>
+
+            <!-- 景點 2：尤德觀鳥園 -->
+            <g class="map-spot-node" data-station="aviary" transform="translate(465, 130)">
+              <ellipse cx="0" cy="4" rx="72" ry="42" fill="#82bd81" opacity="0.82" />
+              <path d="M -52 10 Q 0 -46 52 10" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="5 4" opacity="0.85" />
+              <circle class="spot-ring" cx="0" cy="0" r="42" fill="rgba(255,255,255,0.2)" stroke="#356e40" stroke-width="3" />
+              <text x="0" y="8" text-anchor="middle" font-size="28">🦜</text>
+              <rect x="-64" y="48" width="128" height="30" rx="15" fill="#3a7446" />
+              <text x="0" y="68" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">尤德觀鳥園</text>
+            </g>
+
+            <!-- 景點 3：霍士傑溫室 -->
+            <g class="map-spot-node" data-station="conservatory" transform="translate(640, 240)">
+              <path d="M -56 20 Q -50 -36 0 -42 Q 50 -36 56 20 Z" fill="#cdebf0" stroke="#4d8f9c" stroke-width="2.5" opacity="0.92" />
+              <line x1="0" y1="-42" x2="0" y2="20" stroke="#7fb5bf" stroke-width="2" />
+              <circle class="spot-ring" cx="0" cy="0" r="42" fill="rgba(255,255,255,0.18)" stroke="#c96b2c" stroke-width="3" />
+              <text x="0" y="8" text-anchor="middle" font-size="28">🌵</text>
+              <rect x="-64" y="48" width="128" height="30" rx="15" fill="#c76428" />
+              <text x="0" y="68" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">霍士傑溫室</text>
+            </g>
+
+            <!-- 波波飛行小鳥 -->
+            <g id="boboSprite" transform="translate(145, 345)">
+              <ellipse cx="0" cy="0" rx="22" ry="17" fill="#6fb36f" stroke="#2d572f" stroke-width="2" />
+              <ellipse cx="2" cy="5" rx="14" ry="10" fill="#fbf6dc" />
+              <path id="boboWing" d="M -18 -2 Q -34 -18 -20 6 Z" fill="#4f8f50" />
+              <circle cx="12" cy="-9" r="12" fill="#6fb36f" stroke="#2d572f" stroke-width="1.8" />
+              <circle cx="16" cy="-11" r="4" fill="#fff" />
+              <circle cx="17" cy="-11" r="2" fill="#1f281f" />
+              <polygon points="23,-10 33,-7 23,-4" fill="#ef9c2d" />
+              <path d="M 3 -19 Q 12 -28 22 -19 Z" fill="#dc7242" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- 三個景點選擇卡 -->
+        <div id="stationCardsGrid" class="station-cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 視圖 3：三步協作寫作工作台 ==================== -->
+    <section id="viewWriting" class="view-section">
+      <div class="step-progress-header">
+        <div>
+          <strong style="font-size:1.12rem; color:var(--sage-dark);" id="writingStationTitle">📍 景點</strong>
+          <div style="font-size:0.86rem; color:var(--ink-muted);">四人接力完成這頁導賞遊記（每格最少 20 字，不設上限）</div>
+        </div>
+        <div class="step-pills" id="stepPillsContainer">
+          <button type="button" class="step-pill" data-step="1">1. 👣 移動</button>
+          <button type="button" class="step-pill" data-step="2">2. 👀 觀察</button>
+          <button type="button" class="step-pill" data-step="3">3. ❤️ 感受</button>
+        </div>
+        <button type="button" class="btn-ghost-sm" id="btnBackToMap">🗺️ 換景點</button>
+      </div>
+
+      <!-- 動態寫作步驟主容器：只在切換步驟/景點時重建 DOM -->
+      <div id="writingStepHost" class="writing-card"></div>
+
+      <!-- 底部「🎒 導賞靈感袋」 -->
+      <div class="inspiration-bag">
+        <div class="bag-header" id="btnToggleBag">
+          <h3 class="bag-title">🎒 導賞靈感袋（小組即時合體遊記・共 <span id="bagTotalChars">0</span> 字）</h3>
+          <span id="bagToggleArrow" style="font-weight:800; color:#7d5113;">▾ 收合</span>
+        </div>
+        <div id="bagBody" class="bag-body">
+          <span id="bagSegMove" class="bag-seg bag-seg-1 bag-placeholder">【1號・移動】等待出發描寫⋯⋯</span>
+          <span id="bagSegScene" class="bag-seg bag-seg-2 bag-placeholder">【2號・景物】等待整體外觀描寫⋯⋯</span>
+          <span id="bagSegDetail" class="bag-seg bag-seg-3 bag-placeholder">【3號・細節】等待細節與感官描寫⋯⋯</span>
+          <span id="bagSegFeel" class="bag-seg bag-seg-4 bag-placeholder">【4號・感受】等待心情與讚歎⋯⋯</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 視圖 4：完成頁（證書、完整遊記、匯報與匯出） ==================== -->
+    <section id="viewComplete" class="view-section">
+      <div class="repair-hero">
+        <div class="stamp-seal">
+          <span style="font-size:1.45rem;">🏅</span>
+          <span style="font-size:0.95rem; line-height:1.25;">香港公園<br>尋頁成功</span>
+        </div>
+        <h2 class="section-heading" style="justify-content:center; font-size:1.75rem;">太棒了！《香港公園導賞手冊》修復完成！</h2>
+        <p class="sub-desc" style="margin-bottom:0;">小鳥波波非常感謝你們四位小小導賞員的默契合作，這頁精彩的遊記已自動收錄在作品庫中！</p>
+      </div>
+
+      <!-- 小小導賞員證書 -->
+      <div class="certificate-frame">
+        <h3>🏅 香港公園小小導賞員榮譽證書</h3>
+        <p style="margin:0 0 8px; font-size:1.08rem; color:var(--ink-main);">
+          茲證明 <strong id="certGroupName" style="color:var(--sage-dark); font-size:1.2rem;">第 1 組</strong> 成功探索 <strong id="certStationName" style="color:var(--coral-main);">🏞️ 人工湖</strong>，四人同心協力完成步移法遊記，特頒此狀，以資鼓勵！
+        </p>
+        <div id="certDateText" style="font-size:0.9rem; color:var(--ink-muted);"></div>
+        <div id="certRolesRow" class="cert-roles-row"></div>
+      </div>
+
+      <!-- 完整遊記報告 -->
+      <div class="travelogue-report-paper">
+        <h3 id="reportTitle">《我們的香港公園遊記》</h3>
+        <div id="reportMeta" style="text-align:center; font-size:0.92rem; color:var(--ink-muted); margin-bottom:16px;"></div>
+        <p id="reportFullParagraph" class="travelogue-full-text"></p>
+        <div id="reportBreakdownGrid" class="breakdown-grid"></div>
+      </div>
+
+      <!-- 完成頁功能操作按鈕列 -->
+      <div class="completion-actions">
+        <button type="button" class="btn-orange" id="btnOpenPresentation">🎤 小組匯報模式（全螢幕簡報）</button>
+        <button type="button" class="btn-primary" id="btnOpenEmailModal">📧 電郵交給老師</button>
+        <button type="button" class="btn-blue" id="btnExportPostcard">🖼️ 儲存水彩作品圖卡</button>
+        <button type="button" class="btn-secondary" id="btnOpenArchiveComplete">📚 查看作品庫</button>
+        <button type="button" class="btn-secondary" id="btnEditWorkAgain">✏️ 返回修改內容</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 全螢幕「🎤 小組匯報模式」（3 頁簡報） ==================== -->
+  <div id="presentationOverlay" class="presentation-overlay" role="dialog" aria-modal="true" aria-label="小組匯報模式">
+    <div class="pres-topbar">
+      <strong style="font-size:1.12rem;">🎤 小組匯報模式（香港公園尋頁記）</strong>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span id="presSlideCounter" style="font-weight:800; background:rgba(255,255,255,0.2); padding:5px 12px; border-radius:999px;">第 1 / 3 頁</span>
+        <button type="button" class="btn-secondary" style="min-height:40px; padding:6px 14px;" id="btnExitPresentation">✖️ 退出匯報</button>
+      </div>
+    </div>
+    <div class="pres-stage">
+      <div id="presSlideContent" class="pres-slide"></div>
+    </div>
+    <div class="pres-footer">
+      <button type="button" class="btn-secondary" id="btnPresPrev">⬅️ 上一頁</button>
+      <div id="presDots" style="font-weight:800; color:var(--sage-dark); font-size:0.96rem; text-align:center;"></div>
+      <button type="button" class="btn-primary" id="btnPresNext">下一頁 ➡️</button>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 1：遊戲中隨時切換／認領角色 ==================== -->
+  <div id="modalRoleSwitch" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>🔄 調整或認領我的寫作角色</h3>
+        <button type="button" class="btn-ghost-sm" data-close-modal="modalRoleSwitch">✖️ 關閉</button>
+      </div>
+      <p class="sub-desc">你可以隨時在這裡查看隊友認領情況，或點擊空缺角色進行切換／兼任。</p>
+      <div id="modalRolesGrid" class="roles-grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 2：電郵交給老師（免 Outlook 友善引導） ==================== -->
+  <div id="modalEmail" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:780px;">
+      <div class="modal-header">
+        <h3>📧 電郵交給老師</h3>
+        <button type="button" class="btn-ghost-sm" data-close-modal="modalEmail">✖️ 關閉</button>
+      </div>
+      <p class="sub-desc" style="margin-bottom:12px;">跟著以下 3 個簡單步驟，即使平板沒有安裝 Outlook，也能輕鬆把小組遊記電郵交給老師！</p>
+
+      <!-- 步驟 ①：確認老師電郵地址 -->
+      <div class="email-step-box">
+        <div class="email-step-title">步驟 ① 確認老師電郵地址</div>
+        <div class="email-input-row">
+          <input id="teacherEmailInput" class="email-input" type="email" placeholder="請輸入老師電郵，例如：teacher@school.edu.hk" />
+          <button type="button" class="btn-secondary" style="min-height:46px; padding:8px 14px;" id="btnCopyTeacherEmail">📋 複製老師電郵</button>
+        </div>
+        <div style="font-size:0.84rem; color:var(--ink-muted); margin-top:6px;">💡 輸入一次後平板會自動記住；老師亦可透過網址參數 <code>?teacher=電郵</code> 預先填好。</div>
+      </div>
+
+      <!-- 步驟 ②：檢查自動整理好的郵件標題與遊記全文 -->
+      <div class="email-step-box">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+          <div class="email-step-title" style="margin:0;">步驟 ② 檢查自動整理好的郵件標題與遊記全文</div>
+          <button type="button" class="btn-primary" style="min-height:42px; padding:8px 16px; font-size:0.95rem;" id="btnCopyEmailText">📋 一鍵複製完整郵件內容</button>
+        </div>
+        <div style="background:#fff; border:1.5px solid #d6ccb6; border-radius:10px; padding:8px 12px; margin-bottom:8px; font-size:0.92rem;">
+          <strong>郵件標題：</strong><span id="emailSubjectPreview"></span>
+        </div>
+        <div style="background:#fff; border:1.5px solid #d6ccb6; border-radius:10px; padding:10px 12px; max-height:170px; overflow-y:auto; white-space:pre-wrap; font-size:0.9rem; line-height:1.65;" id="emailBodyPreview"></div>
+      </div>
+
+      <!-- 步驟 ③：選擇最適合你的寄出方式 -->
+      <div class="email-step-box" style="margin-bottom:0;">
+        <div class="email-step-title">步驟 ③ 選擇最適合你的寄出方式（免 Outlook 也能直接寄！）</div>
+        <div class="email-method-grid">
+          <div class="email-method-card recommended">
+            <div class="email-method-info">
+              <strong>🌐 方法 A（最推薦・免 Outlook）：用網頁版 Gmail 直接寄出</strong>
+              <span>平板有登入學校 Google 帳號時最方便，按一下就自動填好收件人、標題與全文！</span>
+            </div>
+            <button type="button" class="btn-primary" style="min-height:46px; padding:10px 18px;" id="btnSendViaGmail">🌐 用網頁版 Gmail 寄出</button>
+          </div>
+
+          <div class="email-method-card">
+            <div class="email-method-info">
+              <strong>🌐 方法 B（學校 Microsoft 365）：用網頁版 Outlook 直接寄出</strong>
+              <span>適合使用學校 Microsoft 帳號的同學，在新分頁自動填好內容。</span>
+            </div>
+            <button type="button" class="btn-blue" style="min-height:46px; padding:10px 18px;" id="btnSendViaWebOutlook">🌐 用網頁版 Outlook 寄出</button>
+          </div>
+
+          <div class="email-method-card">
+            <div class="email-method-info">
+              <strong>✉️ 方法 C（已設定內置郵件 App）：開啟平板／電腦「郵件」程式</strong>
+              <span>如果裝置已登入 Apple 郵件或桌面版 Outlook，可直接按此開啟。</span>
+            </div>
+            <button type="button" class="btn-secondary" style="min-height:46px; padding:10px 18px;" id="btnSendViaMailto">✉️ 開啟內置郵件程式</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 給沒有安裝 Outlook 同學的 3 步安心指引 -->
+      <div class="no-outlook-guide">
+        <h4>💡 給沒有安裝 Outlook 同學的「3 步安心指引」</h4>
+        <p style="margin:0 0 6px; font-size:0.92rem;">如果按了上方按鈕沒反應，或學校平板沒有 Outlook／郵件 App，完全不用擔心！跟著以下 3 步就能寄給老師：</p>
+        <ol>
+          <li>先按上方的 <strong>「📋 一鍵複製完整郵件內容」</strong>（按鈕會變成綠色 <strong>「✅ 已複製！」</strong>）。</li>
+          <li>打開瀏覽器（Safari／Chrome）進入平時用的 <strong>學校網頁電郵（Gmail／eClass／校內電郵）</strong>，點「撰寫新郵件」。</li>
+          <li>在收件人貼上老師電郵，在正文空白處長按選 <strong>「貼上」</strong>，再按 <strong>「傳送」</strong> 就完成！</li>
+        </ol>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px dashed #dfb46b;">
+          <span style="font-size:0.88rem;">🖼️ <strong>貼心小提示：</strong>想連同水彩圖卡一併電郵給老師？可先存進平板相簿，寫電郵時按 📎 迴紋針圖示附加圖片！</span>
+          <button type="button" class="btn-ghost-sm" id="btnEmailOpenPostcard" style="background:#fff; border-color:#d4a657; color:#7b4c08;">🖼️ 儲存水彩作品圖卡</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 3：水彩作品圖卡預覽與儲存 ==================== -->
+  <div id="modalPostcard" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>🖼️ 水彩作品圖卡已生成</h3>
+        <button type="button" class="btn-ghost-sm" data-close-modal="modalPostcard">✖️ 關閉</button>
+      </div>
+      <p class="sub-desc">iPad 同學可以直接點擊「下載圖卡」，或<strong>長按下方的水彩圖卡</strong>選擇「儲存到相片」喔！</p>
+      <div style="text-align:center; margin-bottom:14px;">
+        <img id="postcardPreviewImg" alt="水彩作品圖卡預覽" style="max-width:100%; border-radius:14px; border:2px solid var(--border-soft);" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn-primary" id="btnDownloadPostcardPng">⬇️ 下載高畫質 PNG 圖卡</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 4：課後重溫作品庫 ==================== -->
+  <div id="modalArchive" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>📚 課後重溫作品庫</h3>
+        <button type="button" class="btn-ghost-sm" data-close-modal="modalArchive">✖️ 關閉</button>
+      </div>
+      <p class="sub-desc">這裡儲存了本機完成過的所有香港公園遊記，隨時可重溫、開啟匯報或匯出圖卡。</p>
+      <div id="archiveListContainer" class="archive-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 5：自訂確認視窗 ==================== -->
+  <div id="modalConfirm" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <h3 id="confirmTitle">提示</h3>
+      </div>
+      <p id="confirmMessage" style="font-size:1.02rem; margin:0 0 18px;"></p>
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn-secondary" id="btnConfirmCancel">取消</button>
+        <button type="button" class="btn-primary" id="btnConfirmOk">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         1. 遊戲靜態設定與內容資料庫（香港小四適用・香港繁體中文）
+         ======================================================================== */
+      const ROOM_IDS = ['4001', '4002', '4003', '4004', '4005', '4006', '4007', '4008'];
+      const MIN_CHARS = 20;
+      const STALE_PLAYER_MS = 45000;      // 忽略超過 45 秒無心跳的過期分頁
+      const HEARTBEAT_MS = 10000;         // 每 10 秒更新一次在線心跳
+      /*
+       * LOCAL_EDIT_LOCK_MS：本地書寫保護窗（遠端 Firebase 回寫不可覆寫 textarea）
+       * 舊值 1800ms 對 Apple Pencil / Scribble 中文書寫過短——學生常停頓 2–5 秒構思用字，
+       * 保護一結束就被 snapshot 舊值覆蓋，造成「字突然消失」。
+       * 9000ms 落在 8–10 秒建議區間：覆蓋典型停頓，又不至於長期阻擋隊友合法遠端更新。
+       */
+      const LOCAL_EDIT_LOCK_MS = 9000;
+      const SYNC_DEBOUNCE_MS = 600;       // 600ms 雲端防抖寫入
+      /*
+       * BLUR_FLUSH_DELAY_MS：iPad 點句式錦囊／感官按鈕／工具列會讓 textarea blur。
+       * 若立即 flush，未完成內容會過早上雲；延遲後若學生快速回到同一格則取消 flush。
+       */
+      const BLUR_FLUSH_DELAY_MS = 480;
+      /*
+       * PEN_ACTIVE_GRACE_MS：Apple Pencil pointerup 後 Scribble 仍可能繼續轉字／插字，
+       * 抬筆後再保留一段保護，避免 composition 事件未觸發時被遠端覆蓋。
+       */
+      const PEN_ACTIVE_GRACE_MS = 2500;
+      const ARCHIVE_STORAGE_KEY = 'hk_park_rpg_archive_v2';
+      const LOCAL_ROOMS_KEY = 'hk_park_rpg_local_rooms_v2';
+      const SESSION_ROLES_KEY = 'hk_park_rpg_my_roles_v2';
+      const TEACHER_EMAIL_KEY = 'hk_park_rpg_teacher_email_v1';
+      const CHANNEL_NAME = 'hk_park_rpg_sync';
+
+      function getGroupDisplayTitle(roomId) {
+        if (roomId === 'SOLO') return '老師試玩組';
+        const idx = ROOM_IDS.indexOf(String(roomId));
+        if (idx >= 0) return '第 ' + (idx + 1) + ' 組（' + roomId + '室）';
+        return roomId + '室';
+      }
+
+      const ROLES = [
+        {
+          id: 'role1',
+          num: '1號同學',
+          shortNum: '1號',
+          badge: '1號同學【移動先鋒】',
+          fullLabel: '1號同學【移動先鋒】',
+          desc: '負責寫路線轉換與步移過渡句',
+          accentClass: 'role-1',
+          fieldAccent: 'role-accent-1',
+          fieldId: 'move'
+        },
+        {
+          id: 'role2',
+          num: '2號同學',
+          shortNum: '2號',
+          badge: '2號同學【觀察・景物】',
+          fullLabel: '2號同學【觀察・景物】',
+          desc: '負責寫景點整體外觀與視覺所見',
+          accentClass: 'role-2',
+          fieldAccent: 'role-accent-2',
+          fieldId: 'obsOverall'
+        },
+        {
+          id: 'role3',
+          num: '3號同學',
+          shortNum: '3號',
+          badge: '3號同學【觀察・細節】',
+          fullLabel: '3號同學【觀察・細節】',
+          desc: '負責寫局部細節、聲音、氣味或動態',
+          accentClass: 'role-3',
+          fieldAccent: 'role-accent-3',
+          fieldId: 'obsDetail'
+        },
+        {
+          id: 'role4',
+          num: '4號同學',
+          shortNum: '4號',
+          badge: '4號同學【感受心聲】',
+          fullLabel: '4號同學【感受心聲】',
+          desc: '負責寫遊覽心情、讚歎或聯想',
+          accentClass: 'role-4',
+          fieldAccent: 'role-accent-4',
+          fieldId: 'feeling'
+        }
+      ];
+
+      const SENSES = [
+        { id: 'sight', label: '👁️ 視覺', desc: '顏色、形狀、光影、動作' },
+        { id: 'hearing', label: '👂 聽覺', desc: '鳥鳴、流水聲、風吹樹葉聲' },
+        { id: 'smell_touch', label: '👃 嗅覺／觸覺', desc: '花香、泥土氣息、微風清涼、水霧' }
+      ];
+
+      const STATIONS = {
+        lake: {
+          id: 'lake',
+          name: '人工湖',
+          icon: '🏞️',
+          shortDesc: '波光粼粼的湖泊，有典雅木橋、碧綠荷葉和悠閒游動的錦鯉與小烏龜。',
+          coords: { x: 255, y: 180 },
+          arcControl: { x: 155, y: 245 },
+          routeHint: '由香港公園大門口出發，沿著兩旁種滿綠樹的石階向下走，穿過清涼的樹蔭小徑，眼前便豁然開朗，來到波光粼粼的「人工湖」。',
+          moveChips: [
+            '我們從香港公園大門口出發，沿著微斜的林蔭小徑向前走，不久便來到',
+            '穿過翠綠的樹蔭和石階，轉過一個彎，眼前突然出現了一片',
+            '我們跟著波波的指引，輕快地走過公園大道，不一會兒就到達了',
+            '順著清脆的流水聲往前探索，我們跨過小石橋，終於走進了'
+          ],
+          sceneChips: [
+            '放眼望去，整個人工湖像一面碧綠的大鏡子，倒映著',
+            '遠遠看去，湖面十分寬闊，周圍環繞著高大的樹木和',
+            '人工湖的中央架著一座典雅的木橋，把湖面襯托得',
+            '在溫暖的陽光照耀下，整片湖泊閃閃發亮，配合遠處的'
+          ],
+          detailChipsBySense: {
+            sight: [
+              '仔細一看，湖水清澈見底，幾條橙紅色的錦鯉正在荷葉間',
+              '水面不時泛起一圈圈細小的漣漪，岸邊的小烏龜正慢悠悠地'
+            ],
+            hearing: [
+              '側耳細聽，微風吹過樹梢發出沙沙的響聲，湖邊還傳來',
+              '靜心聆聽，遠處小瀑布傾瀉入湖的水花聲清脆悅耳，彷彿'
+            ],
+            smell_touch: [
+              '走近湖畔，一陣清涼濕潤的微風迎面吹來，空氣中帶著淡淡的',
+              '把手輕輕扶在木橋欄杆上，微風拂過臉龐，讓人感受到'
+            ]
+          },
+          feelPrompts: [
+            '站在人工湖邊看著平靜的湖水，我覺得心情非常輕鬆愉快，因為……',
+            '沒想到繁華的高樓大廈之間竟然藏著這麼寧靜的湖泊，這讓我感到……',
+            '看著錦鯉在水中自由自在地游來游去，我忍不住想起……',
+            '這次遊覽人工湖真是大開眼界，如果下次能再來，我最想……'
+          ]
+        },
+        aviary: {
+          id: 'aviary',
+          name: '尤德觀鳥園',
+          icon: '🦜',
+          shortDesc: '走在高架木橋上穿梭熱帶雨林樹冠，近距離欣賞超過六百隻奇珍雀鳥飛翔。',
+          coords: { x: 465, y: 130 },
+          arcControl: { x: 270, y: 185 },
+          routeHint: '由香港公園大門口出發，沿著蜿蜒的上坡林蔭道一直走，經過清幽的溪流和綠意盎然的斜坡，推開雙重鐵網門，便踏進熱帶雨林般的「尤德觀鳥園」。',
+          moveChips: [
+            '我們從香港公園大門口出發，沿著綠樹成蔭的斜坡拾級而上，不久便看見',
+            '跟著波波拍動翅膀的方向，我們穿過一條清幽的小徑，終於來到',
+            '我們興致勃勃地走過蜿蜒的公園步道，推開雙重保護門，正式踏進',
+            '沿著路牌的指示往上步行，耳邊傳來陣陣清脆鳥鳴，原來我們已抵達'
+          ],
+          sceneChips: [
+            '抬頭一看，高聳的觀鳥園巨網覆蓋著整個山谷，裡面就像一片',
+            '沿著高架木橋向前望去，四周都是參天古樹和茂密的熱帶植物，整個空間',
+            '站在觀鳥園的木橋中央放眼四望，層層疊疊的綠葉之間，不時閃過',
+            '這座巨型觀鳥園依山而建，寬闊的木棧道穿梭在樹冠之間，看上去'
+          ],
+          detailChipsBySense: {
+            sight: [
+              '湊近欄杆仔細觀察，一隻羽毛色彩鮮豔的小鳥正停在樹枝上',
+              '突然，幾隻小鳥拍動著輕巧的翅膀，從我們頭頂飛快掠過，接著'
+            ],
+            hearing: [
+              '耳邊響起此起彼落、清脆悅耳的鳥叫聲，交織著溪水聲，彷彿',
+              '細細聆聽，樹冠深處傳來高低不同的鳥鳴，像一場熱鬧的'
+            ],
+            smell_touch: [
+              '園內空氣濕潤清涼，深吸一口氣，能聞到陣陣泥土與熱帶植物的',
+              '清涼的山風穿過巨網吹到身上，伴隨著淡淡的草木芬芳，令人覺得'
+            ]
+          },
+          feelPrompts: [
+            '走在樹頂的木橋上近距離欣賞不同雀鳥，我覺得既新奇又興奮，因為……',
+            '聽著大自然美妙的鳥鳴交響樂，我覺得自己好像變成了一位小探險家，令我……',
+            '看到這些珍貴的雀鳥在綠意盎然的家園自由飛翔，我深深體會到……',
+            '這次參觀尤德觀鳥園讓我認識了許多大自然的奧秘，我最難忘的是……'
+          ]
+        },
+        conservatory: {
+          id: 'conservatory',
+          name: '霍士傑溫室',
+          icon: '🌵',
+          shortDesc: '陽光下閃耀的巨型玻璃溫室，匯聚沙漠仙人掌與熱帶奇花異草的植物王國。',
+          coords: { x: 640, y: 240 },
+          arcControl: { x: 405, y: 230 },
+          routeHint: '由香港公園大門口出發，順著花園廣場旁的斜路緩緩上行，穿過色彩繽紛的花卉小徑，一座在陽光下閃閃發光的巨型玻璃屋便矗立在眼前——那就是「霍士傑溫室」。',
+          moveChips: [
+            '我們從香港公園大門口出發，沿著花香撲鼻的斜坡慢慢往上走，轉眼便望見',
+            '離開熱鬧的公園廣場，我們順著蜿蜒的石板路前行，很快便來到',
+            '跟著波波的領路，我們走過一片綠油油的草地，眼前出現了一座晶瑩剔透的',
+            '穿過兩旁開滿鮮花的走廊，推開玻璃大門，我們終於走進了期待已久的'
+          ],
+          sceneChips: [
+            '抬頭仰望，霍士傑溫室由一塊塊透明玻璃拼成拱形屋頂，在陽光下顯得',
+            '走進溫室內放眼望去，裡面劃分成幾個截然不同的植物展區，到處都是',
+            '整個溫室空間寬敞明亮，高大的仙人掌與垂掛的熱帶蕨類互相映襯，構成',
+            '站在展館中央環顧四周，五顏六色的奇花異草高低錯落，就像一座'
+          ],
+          detailChipsBySense: {
+            sight: [
+              '走近旱區植物館細看，一棵棵圓滾滾的仙人掌身上長滿了細密尖刺，還',
+              '細小的水霧從上方緩緩飄落，晶瑩的水珠順著寬大的熱帶葉片悄悄'
+            ],
+            hearing: [
+              '在熱帶植物區內，不時傳來噴霧器發出的輕微嘶嘶聲，配合水滴落葉的',
+              '展館裡十分安靜，只能聽見同學們輕輕的讚歎聲和微微的'
+            ],
+            smell_touch: [
+              '踏入展覽廳，一陣陣溫暖濕潤的氣息迎面而來，還夾雜著清甜的',
+              '從涼爽的室外走進旱區館，皮膚立刻感受到乾燥暖和的空氣，彷彿置身'
+            ]
+          },
+          feelPrompts: [
+            '一踏進霍士傑溫室就像環遊了世界各地的植物王國，我感到非常驚奇，因為……',
+            '看到沙漠仙人掌和熱帶植物都能在這裡茁壯成長，我不禁讚歎……',
+            '置身於滿滿的奇花異草與清幽花香之中，我整個人都覺得……',
+            '原來植物世界有這麼多千奇百怪的樣子，這次溫室之旅讓我學到了……'
+          ]
+        }
+      };
+
+      const GATE_COORDS = { x: 145, y: 345 };
+
+      /* ========================================================================
+         2. 客戶端狀態、同步引擎與 Apple Pencil 防回聲護盾
+         ======================================================================== */
+      let clientId = '';
+      try {
+        clientId = sessionStorage.getItem('hk_park_client_id');
+        if (!clientId) {
+          clientId = 'p_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+          sessionStorage.setItem('hk_park_client_id', clientId);
+        }
+      } catch (e) {
+        clientId = 'p_' + Math.random().toString(36).slice(2, 10);
+      }
+
+      let syncMode = 'connecting'; // 'cloud' | 'local'
+      let firebaseDb = null;
+      let broadcastChannel = null;
+      let activeRoomRef = null;
+      let lobbyRoomsRef = null;
+      let heartbeatTimer = null;
+      let currentRoomId = null;
+      let isSoloMode = false;
+      let userManuallyInLobby = false; // 允許已出發的玩家按「回房間大廳」查看或重置
+
+      let allRoomsSummary = {};
+      let currentRoomData = null;
+
+      let activeView = 'lobby'; // 'lobby' | 'map' | 'writing' | 'complete'
+      let renderedStationId = null;
+      let renderedStepNum = null;
+      let isFlyingBobo = false;
+      let localAssistUnlocked = { move: false, obsOverall: false, obsDetail: false, feeling: false };
+      let expandedBoxes = { move: false, obsOverall: false, obsDetail: false, feeling: false };
+
+      const stepDOMRefs = {
+        textareas: {},
+        charLabels: {},
+        progressFills: {},
+        ownerTags: {},
+        assistBtns: {},
+        feelPersonalBadge: null,
+        senseBtns: {},
+        feelTemplateBtns: [],
+        nextBtn: null,
+        prevBtn: null
+      };
+
+      const editorGuard = {
+        isComposing: { move: false, obsOverall: false, obsDetail: false, feeling: false },
+        /* Apple Pencil 書寫中（pointerType===pen）；與實體鍵盤／一般手指觸控分離 */
+        isPencilActive: { move: false, obsOverall: false, obsDetail: false, feeling: false },
+        lastLocalEditAt: { move: 0, obsOverall: 0, obsDetail: 0, feeling: 0 },
+        debounceTimers: { move: null, obsOverall: null, obsDetail: null, feeling: null },
+        blurFlushTimers: { move: null, obsOverall: null, obsDetail: null, feeling: null },
+        penGraceTimers: { move: null, obsOverall: null, obsDetail: null, feeling: null },
+        pendingValues: { move: null, obsOverall: null, obsDetail: null, feeling: null }
+      };
+
+      /** 欄位是否仍受本地書寫／Scribble／Pencil 保護，禁止遠端覆寫 */
+      function isFieldLocallyGuarded(fid) {
+        const withinLocalLock = (Date.now() - (editorGuard.lastLocalEditAt[fid] || 0)) < LOCAL_EDIT_LOCK_MS;
+        return Boolean(editorGuard.isComposing[fid]) ||
+          Boolean(editorGuard.isPencilActive[fid]) ||
+          withinLocalLock;
+      }
+
+      function markLocalEdit(fid) {
+        editorGuard.lastLocalEditAt[fid] = Date.now();
+      }
+
+      function cancelBlurFlush(fid) {
+        if (editorGuard.blurFlushTimers[fid]) {
+          clearTimeout(editorGuard.blurFlushTimers[fid]);
+          editorGuard.blurFlushTimers[fid] = null;
+        }
+      }
+
+      function scheduleBlurFlush(fid) {
+        cancelBlurFlush(fid);
+        /* blur 當下延長本地鎖，避免點工具列後 isFocused=false 立刻被遠端覆蓋 */
+        markLocalEdit(fid);
+        editorGuard.blurFlushTimers[fid] = setTimeout(function () {
+          editorGuard.blurFlushTimers[fid] = null;
+          const ta = stepDOMRefs.textareas[fid];
+          /* 若已重新 focus 同一格（錦囊插入後會 focus），略過這次 blur flush */
+          if (ta && document.activeElement === ta) return;
+          if (editorGuard.isComposing[fid] || editorGuard.isPencilActive[fid]) return;
+          flushFieldSync(fid);
+        }, BLUR_FLUSH_DELAY_MS);
+      }
+
+      function activatePencilGuard(fid) {
+        editorGuard.isPencilActive[fid] = true;
+        markLocalEdit(fid);
+        if (editorGuard.penGraceTimers[fid]) {
+          clearTimeout(editorGuard.penGraceTimers[fid]);
+          editorGuard.penGraceTimers[fid] = null;
+        }
+      }
+
+      function releasePencilGuard(fid) {
+        /* 抬筆後進入 grace：Scribble 轉字期間仍視為活躍 */
+        markLocalEdit(fid);
+        if (editorGuard.penGraceTimers[fid]) {
+          clearTimeout(editorGuard.penGraceTimers[fid]);
+        }
+        editorGuard.penGraceTimers[fid] = setTimeout(function () {
+          editorGuard.penGraceTimers[fid] = null;
+          editorGuard.isPencilActive[fid] = false;
+          markLocalEdit(fid);
+        }, PEN_ACTIVE_GRACE_MS);
+      }
+
+      let presentationSlideIdx = 0;
+      let presentationRecord = null;
+      let lastGeneratedPostcardDataUrl = null;
+      let confirmCallback = null;
+
+      /* ========================================================================
+         3. 基礎工具函式
+         ======================================================================== */
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function countChars(str) {
+        return String(str || '').replace(/\s+/g, '').length;
+      }
+
+      let toastTimer = null;
+      function showToast(msg, durationMs) {
+        const box = $('toastBox');
+        if (!box) return;
+        box.textContent = msg;
+        box.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          box.classList.remove('show');
+        }, durationMs || 3000);
+      }
+
+      function openModal(id) {
+        const el = $(id);
+        if (el) el.classList.add('open');
+      }
+
+      function closeModal(id) {
+        const el = $(id);
+        if (el) el.classList.remove('open');
+      }
+
+      function showCustomConfirm(title, message, onOk) {
+        $('confirmTitle').textContent = title;
+        $('confirmMessage').textContent = message;
+        confirmCallback = onOk;
+        openModal('modalConfirm');
+      }
+
+      function createDefaultRoomData(roomId) {
+        return {
+          roomId: roomId,
+          meta: {
+            started: false,
+            startedAt: 0,
+            phase: 'lobby', // 'lobby' | 'map' | 'writing' | 'complete'
+            selectedStation: '',
+            activeStep: 1,
+            completedStation: ''
+          },
+          players: {},
+          roles: {},
+          fields: {
+            senses: [],
+            move: '',
+            obsOverall: '',
+            obsDetail: '',
+            feeling: '',
+            feelTemplate: ''
+          },
+          updatedAt: Date.now()
+        };
+      }
+
+      function normalizeRoomData(roomId, raw) {
+        const base = createDefaultRoomData(roomId);
+        if (!raw) return base;
+        const m = raw.meta || {};
+        const f = raw.fields || {};
+        return {
+          roomId: roomId,
+          meta: {
+            started: Boolean(m.started),
+            startedAt: Number(m.startedAt) || 0,
+            phase: m.phase || (m.started ? 'map' : 'lobby'),
+            selectedStation: m.selectedStation || '',
+            activeStep: Number(m.activeStep) || 1,
+            completedStation: m.completedStation || ''
+          },
+          players: raw.players || {},
+          roles: raw.roles || {},
+          fields: {
+            senses: Array.isArray(f.senses) ? f.senses : [],
+            move: f.move || '',
+            obsOverall: f.obsOverall || '',
+            obsDetail: f.obsDetail || '',
+            feeling: f.feeling || '',
+            feelTemplate: f.feelTemplate || ''
+          },
+          updatedAt: raw.updatedAt || Date.now()
+        };
+      }
+
+      /* 計算有效在線玩家（忽略超過 45 秒無心跳的過期紀錄） */
+      function getActivePlayerIds(roomData) {
+        if (!roomData || !roomData.players) return [];
+        const now = Date.now();
+        return Object.keys(roomData.players).filter(function (pid) {
+          const p = roomData.players[pid];
+          if (!p) return false;
+          if (pid === clientId && currentRoomId === roomData.roomId) return true;
+          const ts = Number(p.lastSeen) || 0;
+          return (now - ts) <= STALE_PLAYER_MS;
+        });
+      }
+
+      /* 儲存／讀取本機 sessionStorage 以便斷線歸隊自動恢復角色 */
+      function saveSessionRoleMemory(roomId, roleIds) {
+        try {
+          const raw = sessionStorage.getItem(SESSION_ROLES_KEY);
+          const map = raw ? JSON.parse(raw) : {};
+          map[roomId] = roleIds;
+          sessionStorage.setItem(SESSION_ROLES_KEY, JSON.stringify(map));
+        } catch (e) {}
+      }
+
+      function getSessionRoleMemory(roomId) {
+        try {
+          const raw = sessionStorage.getItem(SESSION_ROLES_KEY);
+          const map = raw ? JSON.parse(raw) : {};
+          return Array.isArray(map[roomId]) ? map[roomId] : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      /* ========================================================================
+         4. Web Audio 輕柔鳥鳴與成功音效
+         ======================================================================== */
+      let audioCtx = null;
+      function ensureAudioCtx() {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+        } catch (e) {}
+      }
+
+      function playBirdChirpSFX() {
+        ensureAudioCtx();
+        if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          [0, 0.22].forEach(function (offset, idx) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            const baseFreq = idx === 0 ? 1550 : 1850;
+            osc.frequency.setValueAtTime(baseFreq, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq + 720, now + offset + 0.09);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq + 220, now + offset + 0.17);
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.linearRampToValueAtTime(0.11, now + offset + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.2);
+          });
+        } catch (e) {}
+      }
+
+      function playSuccessChimeSFX() {
+        ensureAudioCtx();
+        if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5].forEach(function (freq, i) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.11);
+            gain.gain.setValueAtTime(0.001, now + i * 0.11);
+            gain.gain.linearRampToValueAtTime(0.1, now + i * 0.11 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.42);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + i * 0.11);
+            osc.stop(now + i * 0.11 + 0.45);
+          });
+        } catch (e) {}
+      }
+
+      /* ========================================================================
+         5. 雙模同步引擎：Firebase Compat 10.7.1 + BroadcastChannel / localStorage
+         ======================================================================== */
+      function setSyncPill(mode) {
+        syncMode = mode;
+        const pill = $('syncStatusPill');
+        if (!pill) return;
+        if (mode === 'cloud') {
+          pill.className = 'status-pill cloud';
+          pill.textContent = '☁️ 雲端即時同步';
+        } else {
+          pill.className = 'status-pill local';
+          pill.textContent = '💻 本機多分頁同步';
+        }
+      }
+
+      function loadLocalRoomsStore() {
+        try {
+          const raw = localStorage.getItem(LOCAL_ROOMS_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        const init = {};
+        ROOM_IDS.forEach(function (rid) {
+          init[rid] = createDefaultRoomData(rid);
+        });
+        return init;
+      }
+
+      function saveLocalRoomsStore(store) {
+        try {
+          localStorage.setItem(LOCAL_ROOMS_KEY, JSON.stringify(store));
+        } catch (e) {}
+      }
+
+      function broadcastLocalUpdate(roomId) {
+        if (broadcastChannel) {
+          try {
+            broadcastChannel.postMessage({ type: 'room_update', roomId: roomId, sender: clientId });
+          } catch (e) {}
+        }
+      }
+
+      function initLocalFallback() {
+        if (syncMode === 'local') return;
+        setSyncPill('local');
+        try {
+          if ('BroadcastChannel' in window && !broadcastChannel) {
+            broadcastChannel = new BroadcastChannel(CHANNEL_NAME);
+            broadcastChannel.onmessage = function (ev) {
+              if (ev.data && ev.data.type === 'room_update') {
+                refreshFromLocalStore();
+              }
+            };
+          }
+        } catch (e) {}
+
+        refreshFromLocalStore();
+      }
+
+      window.addEventListener('storage', function (ev) {
+        if (ev.key === LOCAL_ROOMS_KEY && syncMode === 'local') {
+          refreshFromLocalStore();
+        }
+      });
+
+      function refreshFromLocalStore() {
+        const store = loadLocalRoomsStore();
+        allRoomsSummary = {};
+        ROOM_IDS.forEach(function (rid) {
+          allRoomsSummary[rid] = normalizeRoomData(rid, store[rid]);
+        });
+        renderLobbyRoomsGrid();
+        if (currentRoomId && !isSoloMode) {
+          handleRoomSnapshot(allRoomsSummary[currentRoomId] || createDefaultRoomData(currentRoomId));
+        }
+      }
+
+      function initSyncEngine() {
+        const initStore = loadLocalRoomsStore();
+        ROOM_IDS.forEach(function (rid) {
+          allRoomsSummary[rid] = normalizeRoomData(rid, initStore[rid]);
+        });
+        renderLobbyRoomsGrid();
+
+        // 啟動統一 10 秒心跳（支援雲端與本機）
+        if (!heartbeatTimer) {
+          heartbeatTimer = setInterval(sendPresenceHeartbeat, HEARTBEAT_MS);
+        }
+
+        if (typeof firebase === 'undefined' || !firebase.initializeApp) {
+          initLocalFallback();
+          return;
+        }
+
+        let settled = false;
+        const fallbackTimer = setTimeout(function () {
+          if (!settled) {
+            settled = true;
+            initLocalFallback();
+          }
+        }, 3500);
+
+        try {
+          const firebaseConfig = {
+            projectId: 'sppcs-cd51e',
+            databaseURL: 'https://sppcs-cd51e-default-rtdb.firebaseio.com'
+          };
+          if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+          }
+          firebaseDb = firebase.database();
+
+          lobbyRoomsRef = firebaseDb.ref('game_1/rooms');
+          lobbyRoomsRef.on(
+            'value',
+            function (snap) {
+              if (!settled) {
+                settled = true;
+                clearTimeout(fallbackTimer);
+                setSyncPill('cloud');
+              }
+              const val = snap.val() || {};
+              allRoomsSummary = {};
+              ROOM_IDS.forEach(function (rid) {
+                allRoomsSummary[rid] = normalizeRoomData(rid, val[rid]);
+              });
+              renderLobbyRoomsGrid();
+            },
+            function () {
+              if (!settled) {
+                settled = true;
+                clearTimeout(fallbackTimer);
+              }
+              initLocalFallback();
+            }
+          );
+        } catch (err) {
+          clearTimeout(fallbackTimer);
+          settled = true;
+          initLocalFallback();
+        }
+      }
+
+      function sendPresenceHeartbeat() {
+        if (!currentRoomId || isSoloMode) return;
+        const now = Date.now();
+        if (syncMode === 'cloud' && firebaseDb) {
+          try {
+            firebaseDb.ref('game_1/rooms/' + currentRoomId + '/players/' + clientId).update({ lastSeen: now }).catch(function () {});
+          } catch (e) {}
+        } else {
+          const store = loadLocalRoomsStore();
+          const rm = normalizeRoomData(currentRoomId, store[currentRoomId]);
+          rm.players[clientId] = { lastSeen: now };
+          store[currentRoomId] = rm;
+          saveLocalRoomsStore(store);
+          broadcastLocalUpdate(currentRoomId);
+          refreshFromLocalStore();
+        }
+      }
+
+      function applyFlatUpdates(target, flatMap) {
+        Object.keys(flatMap).forEach(function (path) {
+          const parts = path.split('/');
+          let cur = target;
+          for (let i = 0; i < parts.length - 1; i++) {
+            if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') {
+              cur[parts[i]] = {};
+            }
+            cur = cur[parts[i]];
+          }
+          const lastKey = parts[parts.length - 1];
+          if (flatMap[path] === null) {
+            delete cur[lastKey];
+          } else {
+            cur[lastKey] = flatMap[path];
+          }
+        });
+      }
+
+      function updateLocalRoomAtomic(roomId, updatesObj) {
+        const store = loadLocalRoomsStore();
+        const rm = normalizeRoomData(roomId, store[roomId]);
+        applyFlatUpdates(rm, updatesObj);
+        rm.updatedAt = Date.now();
+        store[roomId] = rm;
+        saveLocalRoomsStore(store);
+        broadcastLocalUpdate(roomId);
+        refreshFromLocalStore();
+      }
+
+      function updateRoomAtomic(updatesObj) {
+        if (!currentRoomId) return;
+
+        if (isSoloMode) {
+          applyFlatUpdates(currentRoomData, updatesObj);
+          handleRoomSnapshot(currentRoomData);
+          return;
+        }
+
+        // 先樂觀更新本機記憶體，確保點擊操作永不卡死
+        if (currentRoomData) {
+          applyFlatUpdates(currentRoomData, updatesObj);
+        }
+
+        if (syncMode === 'cloud' && firebaseDb) {
+          try {
+            const payload = Object.assign({}, updatesObj, { updatedAt: Date.now() });
+            firebaseDb.ref('game_1/rooms/' + currentRoomId).update(payload).catch(function () {
+              initLocalFallback();
+              updateLocalRoomAtomic(currentRoomId, updatesObj);
+            });
+          } catch (e) {
+            initLocalFallback();
+            updateLocalRoomAtomic(currentRoomId, updatesObj);
+          }
+        } else {
+          updateLocalRoomAtomic(currentRoomId, updatesObj);
+        }
+      }
+
+      /* ========================================================================
+         6. 進出房間、3–4人防死鎖認領邏輯 & 全隊出發
+         ======================================================================== */
+      function joinRoom(roomId) {
+        isSoloMode = false;
+        userManuallyInLobby = false;
+        leaveRoomQuietly();
+        currentRoomId = roomId;
+        localAssistUnlocked = { move: false, obsOverall: false, obsDetail: false, feeling: false };
+
+        $('lobbyRoomPicker').style.display = 'none';
+        $('lobbyRoleRoom').style.display = 'block';
+        $('currentGroupTitleHeading').textContent = getGroupDisplayTitle(roomId);
+
+        const now = Date.now();
+        if (syncMode === 'cloud' && firebaseDb) {
+          activeRoomRef = firebaseDb.ref('game_1/rooms/' + roomId);
+          const myPlayerRef = activeRoomRef.child('players/' + clientId);
+          try {
+            myPlayerRef.onDisconnect().remove();
+            myPlayerRef.set({ lastSeen: now }).catch(function () {
+              initLocalFallback();
+              joinLocalRoom(roomId);
+            });
+          } catch (e) {
+            initLocalFallback();
+            joinLocalRoom(roomId);
+            return;
+          }
+
+          activeRoomRef.on('value', function (snap) {
+            const data = normalizeRoomData(roomId, snap.val());
+            autoRestoreClaimedRolesIfNeeded(data);
+            handleRoomSnapshot(data);
+          });
+        } else {
+          joinLocalRoom(roomId);
+        }
+      }
+
+      function joinLocalRoom(roomId) {
+        const store = loadLocalRoomsStore();
+        const rm = normalizeRoomData(roomId, store[roomId]);
+        rm.players[clientId] = { lastSeen: Date.now() };
+        store[roomId] = rm;
+        saveLocalRoomsStore(store);
+        broadcastLocalUpdate(roomId);
+        autoRestoreClaimedRolesIfNeeded(rm);
+        refreshFromLocalStore();
+      }
+
+      /* 若玩家斷線重連，自動嘗試恢復 sessionStorage 中先前認領且目前空缺的角色 */
+      let hasAttemptedRestoreForRoom = '';
+      function autoRestoreClaimedRolesIfNeeded(data) {
+        if (!data || !currentRoomId || hasAttemptedRestoreForRoom === currentRoomId) return;
+        hasAttemptedRestoreForRoom = currentRoomId;
+        const remembered = getSessionRoleMemory(currentRoomId);
+        if (!remembered.length) return;
+
+        const updates = {};
+        let changed = false;
+        remembered.forEach(function (rid) {
+          const existing = data.roles && data.roles[rid];
+          if (!existing || !existing.ownerId) {
+            updates['roles/' + rid] = { ownerId: clientId, claimedAt: Date.now() };
+            changed = true;
+          }
+        });
+        if (changed) {
+          updateRoomAtomic(updates);
+        }
+      }
+
+      function leaveRoomQuietly() {
+        flushAllFieldSyncs();
+        if (!currentRoomId) return;
+
+        if (isSoloMode) {
+          isSoloMode = false;
+          currentRoomId = null;
+          currentRoomData = null;
+          hasAttemptedRestoreForRoom = '';
+          updateFloatingRoleBadge();
+          return;
+        }
+
+        const oldRoomId = currentRoomId;
+        if (syncMode === 'cloud' && activeRoomRef) {
+          try {
+            activeRoomRef.off();
+            activeRoomRef.child('players/' + clientId).remove();
+            if (currentRoomData && currentRoomData.roles) {
+              Object.keys(currentRoomData.roles).forEach(function (rk) {
+                if (currentRoomData.roles[rk] && currentRoomData.roles[rk].ownerId === clientId) {
+                  activeRoomRef.child('roles/' + rk).remove();
+                }
+              });
+            }
+          } catch (e) {}
+          activeRoomRef = null;
+        } else {
+          const store = loadLocalRoomsStore();
+          if (store[oldRoomId]) {
+            const rm = store[oldRoomId];
+            if (rm.players) delete rm.players[clientId];
+            if (rm.roles) {
+              Object.keys(rm.roles).forEach(function (rk) {
+                if (rm.roles[rk] && rm.roles[rk].ownerId === clientId) {
+                  delete rm.roles[rk];
+                }
+              });
+            }
+            saveLocalRoomsStore(store);
+            broadcastLocalUpdate(oldRoomId);
+          }
+        }
+
+        currentRoomId = null;
+        currentRoomData = null;
+        renderedStationId = null;
+        renderedStepNum = null;
+        hasAttemptedRestoreForRoom = '';
+        updateFloatingRoleBadge();
+      }
+
+      window.addEventListener('beforeunload', function () {
+        flushAllFieldSyncs();
+        if (syncMode === 'local' && currentRoomId && !isSoloMode) {
+          const store = loadLocalRoomsStore();
+          const rm = store[currentRoomId];
+          if (rm && rm.players) {
+            delete rm.players[clientId];
+            saveLocalRoomsStore(store);
+            broadcastLocalUpdate(currentRoomId);
+          }
+        }
+      });
+
+      /* 核心修復：3–4 人智慧認領與兼任邏輯（徹底解決 3 人小組無法認滿 4 個角色的死鎖） */
+      function toggleClaimRole(roleId) {
+        if (!currentRoomData) return;
+        flushAllFieldSyncs();
+
+        if (isSoloMode) {
+          showToast('老師單機試玩模式已自動擁有全部 4 個角色喔！');
+          return;
+        }
+
+        const rolesState = currentRoomData.roles || {};
+        const existing = rolesState[roleId];
+
+        // 1. 已被隊友認領
+        if (existing && existing.ownerId && existing.ownerId !== clientId) {
+          showToast('這個角色已被隊友認領了喔！請選其他空缺角色。');
+          return;
+        }
+
+        // 2. 自己已認領 -> 取消認領
+        if (existing && existing.ownerId === clientId) {
+          const upd = {};
+          upd['roles/' + roleId] = null;
+          if (syncMode === 'cloud' && activeRoomRef) {
+            try { activeRoomRef.child('roles/' + roleId).onDisconnect().cancel(); } catch (e) {}
+          }
+          updateRoomAtomic(upd);
+          const nextMine = getMyClaimedRoles().filter(function (r) { return r !== roleId; });
+          saveSessionRoleMemory(currentRoomId, nextMine);
+          renderLobbyRoomDetails();
+          if ($('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
+          showToast('已取消認領此角色。');
+          return;
+        }
+
+        // 3. 點擊未認領角色：判斷是「首次認領」、「切換角色」還是「3人小組兼任」
+        const myCurrentRoles = getMyClaimedRoles();
+        const activePids = getActivePlayerIds(currentRoomData);
+
+        // 檢查是否所有在線玩家都已經至少持有 1 個角色
+        const everyoneHasAtLeastOne = activePids.length > 0 && activePids.every(function (pid) {
+          return ROLES.some(function (r) {
+            return rolesState[r.id] && rolesState[r.id].ownerId === pid;
+          });
+        });
+
+        const updates = {};
+        let isDualRole = false;
+
+        if (myCurrentRoles.length === 0) {
+          updates['roles/' + roleId] = { ownerId: clientId, claimedAt: Date.now() };
+        } else if (myCurrentRoles.length === 1) {
+          if (everyoneHasAtLeastOne && activePids.length < 4) {
+            updates['roles/' + roleId] = { ownerId: clientId, claimedAt: Date.now() };
+            isDualRole = true;
+          } else {
+            const oldRoleId = myCurrentRoles[0];
+            updates['roles/' + oldRoleId] = null;
+            updates['roles/' + roleId] = { ownerId: clientId, claimedAt: Date.now() };
+            if (syncMode === 'cloud' && activeRoomRef) {
+              try { activeRoomRef.child('roles/' + oldRoleId).onDisconnect().cancel(); } catch (e) {}
+            }
+          }
+        } else {
+          showToast('你已兼任 2 個角色，請先點擊取消其中 1 個再重新選擇。');
+          return;
+        }
+
+        if (syncMode === 'cloud' && activeRoomRef) {
+          try { activeRoomRef.child('roles/' + roleId).onDisconnect().remove(); } catch (e) {}
+        }
+
+        updateRoomAtomic(updates);
+
+        const updatedMine = isDualRole ? myCurrentRoles.concat([roleId]) : [roleId];
+        saveSessionRoleMemory(currentRoomId, updatedMine);
+
+        renderLobbyRoomDetails();
+        if ($('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
+        if (isDualRole) {
+          showToast('✅ 已成功兼任第 2 個角色！集齊 4 個角色即可出發！');
+        }
+      }
+
+      function getMyClaimedRoles() {
+        if (!currentRoomData) return [];
+        if (isSoloMode) return ROLES.map(function (r) { return r.id; });
+        const list = [];
+        ROLES.forEach(function (r) {
+          const claim = currentRoomData.roles && currentRoomData.roles[r.id];
+          if (claim && claim.ownerId === clientId) list.push(r.id);
+        });
+        return list;
+      }
+
+      function canEditField(fieldId) {
+        if (isSoloMode) return true;
+        if (localAssistUnlocked[fieldId]) return true;
+        const roleObj = ROLES.find(function (r) { return r.fieldId === fieldId; });
+        if (!roleObj || !currentRoomData) return false;
+        const claim = currentRoomData.roles && currentRoomData.roles[roleObj.id];
+        return Boolean(claim && claim.ownerId === clientId);
+      }
+
+      /* 核心修復：「🚀 全隊出發（開始遊戲）」點擊處理（絕不靜默失敗） */
+      function handleLaunchExpeditionClick() {
+        if (!currentRoomData) return;
+
+        const activePids = getActivePlayerIds(currentRoomData);
+        const playerCount = activePids.length;
+        const missingRoles = ROLES.filter(function (r) {
+          return !(currentRoomData.roles && currentRoomData.roles[r.id] && currentRoomData.roles[r.id].ownerId);
+        });
+
+        const reasons = [];
+        if (playerCount < 3) {
+          reasons.push('目前在線 ' + playerCount + ' 人，需至少 3 人');
+        }
+        if (missingRoles.length > 0) {
+          const names = missingRoles.map(function (r) { return '「' + r.num + '」'; }).join('、');
+          reasons.push('尚欠 ' + names + ' 未認領');
+        }
+
+        if (reasons.length > 0) {
+          showToast('⏳ 尚未能出發：' + reasons.join('；'), 4200);
+          return;
+        }
+
+        userManuallyInLobby = false;
+        playBirdChirpSFX();
+        const launchUpdates = {
+          'meta/started': true,
+          'meta/startedAt': Date.now(),
+          'meta/phase': 'map'
+        };
+        updateRoomAtomic(launchUpdates);
+
+        currentRoomData.meta.started = true;
+        currentRoomData.meta.phase = 'map';
+        switchView('map');
+        renderMapView();
+        showToast('🚀 全隊出發！歡迎來到香港公園水彩地圖！');
+      }
+
+      function resetCurrentRoom() {
+        if (!currentRoomId || isSoloMode) return;
+        showCustomConfirm(
+          '🔄 重置房間（開新一局）',
+          '確定要清空 ' + getGroupDisplayTitle(currentRoomId) + ' 的出發狀態、角色認領與寫作內容，重新開始新一局嗎？',
+          function () {
+            const fresh = createDefaultRoomData(currentRoomId);
+            fresh.players[clientId] = { lastSeen: Date.now() };
+            saveSessionRoleMemory(currentRoomId, []);
+            userManuallyInLobby = true;
+
+            if (syncMode === 'cloud' && firebaseDb) {
+              firebaseDb.ref('game_1/rooms/' + currentRoomId).set(fresh).catch(function () {
+                initLocalFallback();
+                const store = loadLocalRoomsStore();
+                store[currentRoomId] = fresh;
+                saveLocalRoomsStore(store);
+                broadcastLocalUpdate(currentRoomId);
+                refreshFromLocalStore();
+              });
+            } else {
+              const store = loadLocalRoomsStore();
+              store[currentRoomId] = fresh;
+              saveLocalRoomsStore(store);
+              broadcastLocalUpdate(currentRoomId);
+              refreshFromLocalStore();
+            }
+            showToast('✅ 房間已重置，可以重新認領角色開新一局！');
+          }
+        );
+      }
+
+      function startTeacherSoloMode() {
+        leaveRoomQuietly();
+        isSoloMode = true;
+        userManuallyInLobby = false;
+        currentRoomId = 'SOLO';
+        currentRoomData = createDefaultRoomData('SOLO');
+        currentRoomData.meta.started = true;
+        currentRoomData.meta.startedAt = Date.now();
+        currentRoomData.meta.phase = 'map';
+        currentRoomData.players[clientId] = { lastSeen: Date.now() };
+        ROLES.forEach(function (r) {
+          currentRoomData.roles[r.id] = { ownerId: clientId, claimedAt: Date.now() };
+        });
+        playBirdChirpSFX();
+        showToast('🧪 已進入老師單機試玩模式，已解鎖全部 4 個角色！');
+        handleRoomSnapshot(currentRoomData);
+      }
+
+      /* ========================================================================
+         7. 核心快照分發器（保證寫作頁絕不重繪 DOM！）
+         ======================================================================== */
+      function handleRoomSnapshot(data) {
+        currentRoomData = data;
+        updateFloatingRoleBadge();
+
+        if ($('modalRoleSwitch') && $('modalRoleSwitch').classList.contains('open')) {
+          renderRolesGridInto('modalRolesGrid');
+        }
+
+        const isStarted = Boolean(data.meta && data.meta.started);
+        let targetPhase = (data.meta && data.meta.phase) || 'lobby';
+
+        if (isStarted && !userManuallyInLobby) {
+          if (targetPhase === 'lobby') targetPhase = 'map';
+        } else if (!isStarted) {
+          targetPhase = 'lobby';
+        } else if (userManuallyInLobby) {
+          targetPhase = 'lobby';
+        }
+
+        if (targetPhase === 'lobby') {
+          switchView('lobby');
+          $('lobbyRoomPicker').style.display = 'none';
+          $('lobbyRoleRoom').style.display = 'block';
+          renderLobbyRoomDetails();
+        } else if (targetPhase === 'map') {
+          switchView('map');
+          renderMapView();
+        } else if (targetPhase === 'writing') {
+          switchView('writing');
+          const stId = (data.meta && data.meta.selectedStation) || 'lake';
+          const stepNum = (data.meta && Number(data.meta.activeStep)) || 1;
+          if (renderedStationId !== stId || renderedStepNum !== stepNum) {
+            renderStepStructure(stId, stepNum);
+          }
+          syncStepDataToDOM();
+        } else if (targetPhase === 'complete') {
+          switchView('complete');
+          renderCompleteView();
+        }
+      }
+
+      function switchView(viewName) {
+        activeView = viewName;
+        const map = {
+          lobby: 'viewLobby',
+          map: 'viewMap',
+          writing: 'viewWriting',
+          complete: 'viewComplete'
+        };
+        Object.keys(map).forEach(function (k) {
+          const el = $(map[k]);
+          if (el) el.classList.toggle('active', k === viewName);
+        });
+        updateFloatingRoleBadge();
+      }
+
+      function updateFloatingRoleBadge() {
+        const badge = $('floatingRoleBadge');
+        if (!badge) return;
+        if (!currentRoomId || activeView === 'lobby') {
+          badge.classList.remove('visible');
+          return;
+        }
+        badge.classList.add('visible');
+        $('badgeRoomText').textContent = isSoloMode ? '老師試玩' : (currentRoomId + '室');
+
+        if (isSoloMode) {
+          $('badgeRolesText').textContent = '全角色（1–4號同學）';
+        } else {
+          const mine = getMyClaimedRoles();
+          if (mine.length === 0) {
+            $('badgeRolesText').textContent = '未認領（點此認領）';
+          } else if (mine.length === 1) {
+            const r = ROLES.find(function (x) { return x.id === mine[0]; });
+            $('badgeRolesText').textContent = r ? r.badge : mine[0];
+          } else {
+            const shortList = mine.map(function (rid) {
+              const r = ROLES.find(function (x) { return x.id === rid; });
+              return r ? r.shortNum : rid;
+            });
+            $('badgeRolesText').textContent = shortList.join('、') + '同學（兼任）';
+          }
+        }
+      }
+
+      /* ========================================================================
+         8. 渲染大廳房間列表與 4 角色認領卡
+         ======================================================================== */
+      function renderLobbyRoomsGrid() {
+        const container = $('roomsGrid');
+        if (!container) return;
+        container.innerHTML = ROOM_IDS.map(function (rid, idx) {
+          const rm = allRoomsSummary[rid] || createDefaultRoomData(rid);
+          const count = getActivePlayerIds(rm).length;
+          const badgeClass = count >= 4 ? 'full-room' : (count > 0 ? 'active-room' : '');
+          const isStarted = rm.meta && rm.meta.started;
+          const phaseLabel = isStarted
+            ? (rm.meta.phase === 'complete' ? '🏅 已完成尋頁' : '🚀 隊伍已出發探險')
+            : (count > 0 ? '🚩 等待隊友認領' : '🌿 空房間');
+
+          return (
+            '<button type="button" class="room-tile" data-join-room="' + rid + '">' +
+              '<div class="room-tile-header">' +
+                '<span class="room-number">第 ' + (idx + 1) + ' 組（' + rid + '室）</span>' +
+                '<span class="room-count-badge ' + badgeClass + '">' + count + ' / 4 人</span>' +
+              '</div>' +
+              '<div class="room-tile-status">' + phaseLabel + '</div>' +
+            '</button>'
+          );
+        }).join('');
+
+        container.querySelectorAll('[data-join-room]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            joinRoom(btn.getAttribute('data-join-room'));
+          });
+        });
+      }
+
+      function renderRolesGridInto(containerId) {
+        const container = $(containerId);
+        if (!container || !currentRoomData) return;
+        const rolesState = currentRoomData.roles || {};
+
+        container.innerHTML = ROLES.map(function (role) {
+          const claim = rolesState[role.id];
+          const isMine = Boolean(claim && claim.ownerId === clientId);
+          const isOther = Boolean(claim && claim.ownerId && claim.ownerId !== clientId);
+          const stateClass = isMine ? 'claimed-by-me' : (isOther ? 'claimed-by-other' : '');
+          const ownerText = isMine
+            ? '✅ 你已認領・再點取消'
+            : (isOther ? '🔒 隊友已認領' : '點擊認領');
+
+          return (
+            '<button type="button" class="role-claim-btn ' + role.accentClass + ' ' + stateClass + '" data-claim-role="' + role.id + '">' +
+              '<span class="role-num-tag">' + role.num + '</span>' +
+              '<div class="role-title-main">' + role.fullLabel + '</div>' +
+              '<div class="role-desc">' + role.desc + '</div>' +
+              '<span class="role-owner-pill">' + ownerText + '</span>' +
+            '</button>'
+          );
+        }).join('');
+
+        container.querySelectorAll('[data-claim-role]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            toggleClaimRole(btn.getAttribute('data-claim-role'));
+          });
+        });
+      }
+
+      function renderLobbyRoomDetails() {
+        if (!currentRoomData) return;
+        $('currentGroupTitleHeading').textContent = getGroupDisplayTitle(currentRoomData.roomId);
+
+        const isStarted = Boolean(currentRoomData.meta && currentRoomData.meta.started);
+        $('rejoinBanner').classList.toggle('visible', isStarted);
+
+        renderRolesGridInto('rolesGrid');
+
+        const playerCount = getActivePlayerIds(currentRoomData).length;
+        const claimedCount = ROLES.filter(function (r) {
+          return Boolean(currentRoomData.roles && currentRoomData.roles[r.id] && currentRoomData.roles[r.id].ownerId);
+        }).length;
+
+        const playersOk = playerCount >= 3;
+        const rolesOk = claimedCount === 4;
+        const readyToLaunch = playersOk && rolesOk;
+
+        const pChip = $('checkPlayersChip');
+        pChip.textContent = '在線隊員：' + playerCount + ' 人' + (playersOk ? ' ✅' : '（需至少 3 人）');
+        pChip.className = 'check-chip' + (playersOk ? ' ok' : '');
+
+        const rChip = $('checkRolesChip');
+        rChip.textContent = '已認領角色：' + claimedCount + ' / 4 個' + (rolesOk ? ' ✅' : '');
+        rChip.className = 'check-chip' + (rolesOk ? ' ok' : '');
+
+        const launchBtn = $('btnStartExpedition');
+        launchBtn.className = 'btn-launch ' + (readyToLaunch ? 'ready' : 'waiting');
+        launchBtn.textContent = readyToLaunch ? '🚀 全隊出發（開始遊戲）' : '⏳ 全隊出發（等待隊員就緒）';
+      }
+
+      /* ========================================================================
+         9. 香港公園水彩地圖與小鳥波波曲線飛行特效
+         ======================================================================== */
+      function renderMapView() {
+        if (!currentRoomData) return;
+        $('mapGroupLabel').textContent = getGroupDisplayTitle(currentRoomData.roomId);
+
+        const completedStation = currentRoomData.meta && currentRoomData.meta.completedStation;
+        $('mapProgressBadge').textContent = '探索進度：' + (completedStation ? '1 / 1 站（已完成！）' : '0 / 1 站');
+
+        if (!isFlyingBobo) {
+          const st = STATIONS[currentRoomData.meta && currentRoomData.meta.selectedStation];
+          const pos = st ? { x: st.coords.x, y: st.coords.y - 34 } : GATE_COORDS;
+          $('boboSprite').setAttribute('transform', 'translate(' + pos.x + ', ' + pos.y + ')');
+          $('flightArcPreview').setAttribute('opacity', '0');
+        }
+
+        const grid = $('stationCardsGrid');
+        grid.innerHTML = Object.keys(STATIONS).map(function (stKey) {
+          const st = STATIONS[stKey];
+          const isSelected = currentRoomData.meta && currentRoomData.meta.selectedStation === st.id;
+          return (
+            '<div class="station-pick-card ' + (isSelected ? 'selected' : '') + '">' +
+              '<h3>' + st.icon + ' ' + st.name + '</h3>' +
+              '<p>' + st.shortDesc + '</p>' +
+              '<button type="button" class="btn-primary" data-fly-station="' + st.id + '">' +
+                (isSelected ? '🐦 繼續探索此站' : '🕊️ 讓波波帶我們飛過去') +
+              '</button>' +
+            '</div>'
+          );
+        }).join('');
+
+        grid.querySelectorAll('[data-fly-station]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            triggerBoboFlightAndEnter(btn.getAttribute('data-fly-station'));
+          });
+        });
+      }
+
+      function triggerBoboFlightAndEnter(stationId) {
+        if (isFlyingBobo) return;
+        const st = STATIONS[stationId];
+        if (!st) return;
+
+        isFlyingBobo = true;
+        playBirdChirpSFX();
+        showToast('🐦 波波：「抓緊導賞手冊，我們飛去' + st.name + '啦！」', 2200);
+
+        const p0 = GATE_COORDS;
+        const p1 = st.arcControl;
+        const p2 = { x: st.coords.x, y: st.coords.y - 34 };
+
+        const arcPath = $('flightArcPreview');
+        arcPath.setAttribute('d', 'M ' + p0.x + ' ' + p0.y + ' Q ' + p1.x + ' ' + p1.y + ' ' + p2.x + ' ' + p2.y);
+        arcPath.setAttribute('opacity', '0.85');
+
+        const bobo = $('boboSprite');
+        const wing = $('boboWing');
+        const duration = 1300;
+        const startTime = performance.now();
+
+        function animateFlight(now) {
+          const t = Math.min(1, (now - startTime) / duration);
+          const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          const inv = 1 - ease;
+          const x = inv * inv * p0.x + 2 * inv * ease * p1.x + ease * ease * p2.x;
+          const y = inv * inv * p0.y + 2 * inv * ease * p1.y + ease * ease * p2.y;
+          const flapY = Math.sin(t * Math.PI * 12) * 8;
+          const tilt = Math.sin(t * Math.PI) * -10;
+
+          bobo.setAttribute('transform', 'translate(' + x.toFixed(1) + ', ' + (y + flapY * 0.4).toFixed(1) + ') rotate(' + tilt.toFixed(1) + ')');
+          if (wing) {
+            wing.setAttribute('transform', 'rotate(' + (Math.sin(t * Math.PI * 16) * 24).toFixed(1) + ', -18, -2)');
+          }
+
+          if (t < 1) {
+            requestAnimationFrame(animateFlight);
+          } else {
+            isFlyingBobo = false;
+            const updates = {
+              'meta/selectedStation': stationId,
+              'meta/phase': 'writing',
+              'meta/activeStep': 1
+            };
+            updateRoomAtomic(updates);
+            if (currentRoomData) {
+              currentRoomData.meta.selectedStation = stationId;
+              currentRoomData.meta.phase = 'writing';
+              currentRoomData.meta.activeStep = 1;
+              handleRoomSnapshot(currentRoomData);
+            }
+          }
+        }
+
+        requestAnimationFrame(animateFlight);
+      }
+
+      /* ========================================================================
+         10. 協作寫作工作台：分離「DOM 結構建構」與「同步數據修補」
+         ======================================================================== */
+      function buildFieldBlockHTML(config) {
+        const fid = config.fieldId;
+        const expandedClass = expandedBoxes[fid] ? ' expanded' : '';
+        const expandBtnLabel = expandedBoxes[fid] ? '🗗 還原大小' : '⛶ 放大書寫格';
+
+        return (
+          '<div class="writing-field-block ' + config.roleObj.fieldAccent + '" data-field-block="' + fid + '">' +
+            '<div class="field-header-row">' +
+              '<h3 class="field-role-title">' + config.icon + ' ' + config.roleObj.fullLabel + '</h3>' +
+              '<span class="field-owner-status" id="ownerTag_' + fid + '">檢查權限中⋯⋯</span>' +
+            '</div>' +
+            '<p style="margin:0 0 12px; font-size:0.95rem; color:var(--ink-muted);">' + config.promptDesc + '</p>' +
+
+            '<div class="pencil-toolbar">' +
+              '<button type="button" class="tb-btn tb-pencil-primary" data-action="focus-pencil" data-field="' + fid + '">✍️ 手寫及語音提示</button>' +
+              '<button type="button" class="tb-btn tb-voice" data-action="start-voice" data-field="' + fid + '">🎙️ 全句語音輸入</button>' +
+              '<button type="button" class="tb-btn" data-action="toggle-expand" data-field="' + fid + '" id="expandBtn_' + fid + '">' + expandBtnLabel + '</button>' +
+              '<button type="button" class="tb-btn tb-tips" data-action="toggle-chips" data-field="' + fid + '">💡 句式錦囊</button>' +
+              '<button type="button" class="tb-btn tb-assist" data-action="toggle-assist" data-field="' + fid + '" id="assistBtn_' + fid + '" style="display:none;">🔓 協助代填</button>' +
+            '</div>' +
+
+            '<div class="pencil-tip-strip" id="tipStrip_' + fid + '">' +
+              '<strong>✏️ Apple Pencil「隨手寫」及語音小貼士：</strong>直接用 Apple Pencil 在下方格線紙上寫字即可自動轉為電腦字；寫錯字只需<strong>來回塗掉</strong>就能刪除；亦可點擊 iPad 鍵盤右下角 <strong>🎤 咪高峰</strong>使用原生廣東話聽寫。' +
+            '</div>' +
+
+            '<div class="chips-drawer" id="chipsDrawer_' + fid + '">' +
+              '<p class="chips-drawer-title">💡 點擊任何開頭句，即可自動插入下方書寫格，再用 Apple Pencil 繼續寫完：</p>' +
+              '<div class="chips-list" id="chipsList_' + fid + '"></div>' +
+            '</div>' +
+
+            (config.extraAboveTextareaHTML || '') +
+
+            '<textarea ' +
+              'id="ta_' + fid + '" ' +
+              'class="pencil-textarea' + expandedClass + '" ' +
+              'lang="zh-Hant-HK" ' +
+              'autocorrect="on" ' +
+              'autocapitalize="off" ' +
+              'spellcheck="false" ' +
+              'inputmode="text" ' +
+              'placeholder="' + escapeHtml(config.placeholder) + '">' +
+            '</textarea>' +
+
+            '<div class="field-metrics-row">' +
+              '<div class="metric-badges">' +
+                (fid === 'feeling'
+                  ? '<span class="metric-pill warn" id="feelPersonalBadge">✏️ 個人化微調：請先選範本並修改</span>'
+                  : '') +
+                '<span class="metric-pill" id="charLabel_' + fid + '">📝 字數進度：0 / 20 字（不設上限）</span>' +
+              '</div>' +
+              '<div class="progress-track"><div class="progress-fill" id="progFill_' + fid + '"></div></div>' +
+            '</div>' +
+
+            '<div class="palm-rest-buffer">🖐️ 手腕承托安全區（使用 Apple Pencil 書寫時，手掌可放心輕放於此）</div>' +
+          '</div>'
+        );
+      }
+
+      function renderStepStructure(stationId, stepNum) {
+        flushAllFieldSyncs();
+        renderedStationId = stationId;
+        renderedStepNum = stepNum;
+
+        const st = STATIONS[stationId] || STATIONS.lake;
+        $('writingStationTitle').textContent = '📍 ' + st.icon + ' ' + st.name + '（' + getGroupDisplayTitle(currentRoomId) + '）';
+
+        stepDOMRefs.textareas = {};
+        stepDOMRefs.charLabels = {};
+        stepDOMRefs.progressFills = {};
+        stepDOMRefs.ownerTags = {};
+        stepDOMRefs.assistBtns = {};
+        stepDOMRefs.senseBtns = {};
+        stepDOMRefs.feelPersonalBadge = null;
+        stepDOMRefs.feelTemplateBtns = [];
+
+        const host = $('writingStepHost');
+        let html = '';
+
+        if (stepNum === 1) {
+          html +=
+            '<h2 class="section-heading">👣 第一步：移動（步移過渡句）</h2>' +
+            '<div class="route-hint-box"><strong>🧭 路線提示：</strong>' + escapeHtml(st.routeHint) + '</div>' +
+            buildFieldBlockHTML({
+              fieldId: 'move',
+              icon: '👣',
+              roleObj: ROLES[0],
+              promptDesc: '請用「步移法」寫出我們怎樣從香港公園大門口走到「' + st.name + '」（最少 20 字，寫得越生動越好，不設上限）。',
+              placeholder: '1號同學請直接用 Apple Pencil 在這裡手寫，或點擊上方「💡 句式錦囊」⋯⋯'
+            }) +
+            '<div class="step-nav-footer">' +
+              '<button type="button" class="btn-secondary" id="btnStepPrev">🗺️ 返回地圖</button>' +
+              '<button type="button" class="btn-primary" id="btnStepNext" disabled>前往下一步：👀 觀察景點 ➡️</button>' +
+            '</div>';
+        } else if (stepNum === 2) {
+          const sensesHtml =
+            '<div class="senses-selector-box">' +
+              '<strong style="font-size:1.05rem; color:#235169;">✨ 小組共同挑選感官（請選擇 2 種感官進行描寫）：</strong>' +
+              '<div style="font-size:0.88rem; color:#4b6c7d; margin-top:4px;">選定後，3號同學的「💡 句式錦囊」會自動配合你們選的感官更新！</div>' +
+              '<div class="senses-btn-row">' +
+                SENSES.map(function (s) {
+                  return '<button type="button" class="sense-toggle-btn" data-sense-id="' + s.id + '">' + s.label + '（' + s.desc + '）</button>';
+                }).join('') +
+              '</div>' +
+            '</div>';
+
+          html +=
+            '<h2 class="section-heading">👀 第二步：觀察（景物外觀 ＋ 局部細節）</h2>' +
+            sensesHtml +
+            buildFieldBlockHTML({
+              fieldId: 'obsOverall',
+              icon: '🖼️',
+              roleObj: ROLES[1],
+              promptDesc: '請描寫「' + st.name + '」的<strong>整體外觀與遠觀景物</strong>（如形狀、顏色、空間感、四周環境，最少 20 字，不設上限）。',
+              placeholder: '2號同學請用 Apple Pencil 描寫景點的整體外觀與所見⋯⋯'
+            }) +
+            buildFieldBlockHTML({
+              fieldId: 'obsDetail',
+              icon: '🔍',
+              roleObj: ROLES[2],
+              promptDesc: '請配合小組所選的感官，仔細描寫<strong>局部細節、聲音、氣味、觸感或動態</strong>（最少 20 字，不設上限）。',
+              placeholder: '3號同學請用 Apple Pencil 描寫有趣的細節、聲音、氣味或動態⋯⋯'
+            }) +
+            '<div class="step-nav-footer">' +
+              '<button type="button" class="btn-secondary" id="btnStepPrev">⬅️ 返回第一步：👣 移動</button>' +
+              '<button type="button" class="btn-primary" id="btnStepNext" disabled>前往下一步：❤️ 感受心聲 ➡️</button>' +
+            '</div>';
+        } else {
+          const feelCardsHtml =
+            '<div style="margin-bottom:12px;">' +
+              '<div style="font-size:0.92rem; font-weight:800; color:#8d3240; margin-bottom:8px;">💌 第一步：請先點選一個心情開頭句（載入後再用 Apple Pencil 修改並加上自己的想法）：</div>' +
+              '<div class="feel-templates-grid">' +
+                st.feelPrompts.map(function (tpl, idx) {
+                  return '<button type="button" class="feel-template-btn" data-feel-idx="' + idx + '">' + escapeHtml(tpl) + '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>';
+
+          html +=
+            '<h2 class="section-heading">❤️ 第三步：感受（遊覽心情與聯想）</h2>' +
+            buildFieldBlockHTML({
+              fieldId: 'feeling',
+              icon: '❤️',
+              roleObj: ROLES[3],
+              promptDesc: '點選下方其中一個感受開頭句後，請<strong>必須自行修改或補充真實感想</strong>，且達最少 20 字（不設上限），才能解鎖提交喔！',
+              placeholder: '4號同學可點選上方心情範本，再用 Apple Pencil 寫出自己的真實感受與聯想⋯⋯',
+              extraAboveTextareaHTML: feelCardsHtml
+            }) +
+            '<div class="step-nav-footer">' +
+              '<button type="button" class="btn-secondary" id="btnStepPrev">⬅️ 返回第二步：👀 觀察</button>' +
+              '<button type="button" class="btn-orange" id="btnStepNext" disabled>✨ 完成尋頁任務！修復導賞手冊</button>' +
+            '</div>';
+        }
+
+        host.innerHTML = html;
+
+        const activeFields = stepNum === 1 ? ['move'] : (stepNum === 2 ? ['obsOverall', 'obsDetail'] : ['feeling']);
+        activeFields.forEach(function (fid) {
+          bindFieldInteractions(fid, st);
+        });
+
+        if (stepNum === 2) {
+          host.querySelectorAll('[data-sense-id]').forEach(function (btn) {
+            const sid = btn.getAttribute('data-sense-id');
+            stepDOMRefs.senseBtns[sid] = btn;
+            btn.addEventListener('click', function () {
+              toggleSenseSelection(sid);
+            });
+          });
+        }
+
+        if (stepNum === 3) {
+          stepDOMRefs.feelPersonalBadge = $('feelPersonalBadge');
+          host.querySelectorAll('[data-feel-idx]').forEach(function (btn) {
+            stepDOMRefs.feelTemplateBtns.push(btn);
+            btn.addEventListener('click', function () {
+              const idx = Number(btn.getAttribute('data-feel-idx'));
+              applyFeelTemplate(st.feelPrompts[idx]);
+            });
+          });
+        }
+
+        stepDOMRefs.prevBtn = $('btnStepPrev');
+        stepDOMRefs.nextBtn = $('btnStepNext');
+
+        stepDOMRefs.prevBtn.addEventListener('click', function () {
+          flushAllFieldSyncs();
+          if (stepNum === 1) {
+            updateRoomAtomic({ 'meta/phase': 'map' });
+            if (currentRoomData) { currentRoomData.meta.phase = 'map'; handleRoomSnapshot(currentRoomData); }
+          } else {
+            updateRoomAtomic({ 'meta/activeStep': stepNum - 1 });
+            if (currentRoomData) { currentRoomData.meta.activeStep = stepNum - 1; handleRoomSnapshot(currentRoomData); }
+          }
+        });
+
+        stepDOMRefs.nextBtn.addEventListener('click', function () {
+          flushAllFieldSyncs();
+          if (stepNum < 3) {
+            updateRoomAtomic({ 'meta/activeStep': stepNum + 1 });
+            if (currentRoomData) { currentRoomData.meta.activeStep = stepNum + 1; handleRoomSnapshot(currentRoomData); }
+          } else {
+            completeExpedition();
+          }
+        });
+      }
+
+      function bindFieldInteractions(fid, station) {
+        const ta = $('ta_' + fid);
+        stepDOMRefs.textareas[fid] = ta;
+        stepDOMRefs.charLabels[fid] = $('charLabel_' + fid);
+        stepDOMRefs.progressFills[fid] = $('progFill_' + fid);
+        stepDOMRefs.ownerTags[fid] = $('ownerTag_' + fid);
+        stepDOMRefs.assistBtns[fid] = $('assistBtn_' + fid);
+
+        const initialVal = (currentRoomData && currentRoomData.fields && currentRoomData.fields[fid]) || '';
+        ta.value = initialVal;
+
+        populateChipsForField(fid, station);
+
+        ta.addEventListener('compositionstart', function () {
+          editorGuard.isComposing[fid] = true;
+          markLocalEdit(fid);
+          cancelBlurFlush(fid);
+        });
+
+        ta.addEventListener('compositionupdate', function () {
+          markLocalEdit(fid);
+        });
+
+        ta.addEventListener('compositionend', function () {
+          editorGuard.isComposing[fid] = false;
+          markLocalEdit(fid);
+          handleLocalFieldInput(fid, ta.value);
+        });
+
+        ta.addEventListener('input', function () {
+          markLocalEdit(fid);
+          cancelBlurFlush(fid);
+          handleLocalFieldInput(fid, ta.value);
+        });
+
+        ta.addEventListener('focus', function () {
+          cancelBlurFlush(fid);
+          markLocalEdit(fid);
+        });
+
+        /*
+         * blur 不再立即 flush：iPad 點擊句式錦囊／感官／工具列會觸發 blur，
+         * 延遲提交並在重新 focus／Pencil 活躍時取消，避免未完成內容過早上雲。
+         */
+        ta.addEventListener('blur', function () {
+          scheduleBlurFlush(fid);
+        });
+
+        /*
+         * Apple Pencil / Scribble 專用 Pointer 保護（僅 pointerType === 'pen'）：
+         * iPadOS Scribble 不一定每次都觸發 compositionstart/end。
+         * 手指觸控與實體鍵盤不進入此路徑，避免誤鎖遠端同步。
+         */
+        ta.addEventListener('pointerdown', function (ev) {
+          if (ev.pointerType !== 'pen') return;
+          activatePencilGuard(fid);
+          cancelBlurFlush(fid);
+        });
+        ta.addEventListener('pointermove', function (ev) {
+          if (ev.pointerType !== 'pen') return;
+          if (!editorGuard.isPencilActive[fid]) activatePencilGuard(fid);
+          else markLocalEdit(fid);
+        });
+        ta.addEventListener('pointerup', function (ev) {
+          if (ev.pointerType !== 'pen') return;
+          releasePencilGuard(fid);
+        });
+        ta.addEventListener('pointercancel', function (ev) {
+          if (ev.pointerType !== 'pen') return;
+          releasePencilGuard(fid);
+        });
+
+        const block = document.querySelector('[data-field-block="' + fid + '"]');
+        block.querySelector('[data-action="focus-pencil"]').addEventListener('click', function () {
+          $('tipStrip_' + fid).classList.toggle('open');
+          if (canEditField(fid)) {
+            ta.focus();
+          } else {
+            showToast('此書寫格目前為唯讀，若隊友離線可按「🔓 協助代填」幫忙喔！');
+          }
+        });
+
+        block.querySelector('[data-action="toggle-expand"]').addEventListener('click', function () {
+          expandedBoxes[fid] = !expandedBoxes[fid];
+          ta.classList.toggle('expanded', expandedBoxes[fid]);
+          $('expandBtn_' + fid).textContent = expandedBoxes[fid] ? '🗗 還原大小' : '⛶ 放大書寫格';
+        });
+
+        block.querySelector('[data-action="start-voice"]').addEventListener('click', function () {
+          if (!canEditField(fid)) {
+            showToast('如需幫忙語音輸入，請先點擊「🔓 協助代填」解鎖喔！');
+            return;
+          }
+          startCantoneseVoiceInput(fid);
+        });
+
+        block.querySelector('[data-action="toggle-chips"]').addEventListener('click', function () {
+          $('chipsDrawer_' + fid).classList.toggle('open');
+        });
+
+        block.querySelector('[data-action="toggle-assist"]').addEventListener('click', function () {
+          localAssistUnlocked[fid] = !localAssistUnlocked[fid];
+          syncStepDataToDOM();
+          if (localAssistUnlocked[fid]) {
+            showToast('🔓 已開啟協助代填，你現在可以幫隊友書寫了！');
+            ta.focus();
+          } else {
+            flushFieldSync(fid);
+            showToast('已恢復為隊友專屬書寫模式。');
+          }
+        });
+      }
+
+      function populateChipsForField(fid, station) {
+        const listEl = $('chipsList_' + fid);
+        if (!listEl) return;
+        let chips = [];
+
+        if (fid === 'move') {
+          chips = station.moveChips;
+        } else if (fid === 'obsOverall') {
+          chips = station.sceneChips;
+        } else if (fid === 'obsDetail') {
+          const selectedSenses = (currentRoomData && currentRoomData.fields && currentRoomData.fields.senses) || [];
+          const keysToUse = selectedSenses.length ? selectedSenses : ['sight', 'hearing', 'smell_touch'];
+          keysToUse.forEach(function (sk) {
+            if (station.detailChipsBySense[sk]) {
+              chips = chips.concat(station.detailChipsBySense[sk]);
+            }
+          });
+        } else if (fid === 'feeling') {
+          chips = [
+            '這次遊覽讓我深深體會到大自然的美好，特別是',
+            '看著眼前迷人的風景，我感到十分開心又難忘，因為',
+            '如果下個週末可以帶家人再來香港公園，我一定會向他們介紹'
+          ];
+        }
+
+        listEl.innerHTML = chips.map(function (txt, idx) {
+          return '<button type="button" class="starter-chip" data-chip-idx="' + idx + '">' + escapeHtml(txt) + '</button>';
+        }).join('');
+
+        listEl.querySelectorAll('.starter-chip').forEach(function (btn, idx) {
+          btn.addEventListener('click', function () {
+            insertTextIntoField(fid, chips[idx]);
+          });
+        });
+      }
+
+      function insertTextIntoField(fid, snippet) {
+        if (!canEditField(fid)) {
+          showToast('此書寫格由其他隊友負責，如需幫忙請先按「🔓 協助代填」喔！');
+          return;
+        }
+        const ta = stepDOMRefs.textareas[fid];
+        if (!ta) return;
+
+        const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+        const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : ta.value.length;
+        const before = ta.value.slice(0, start);
+        const after = ta.value.slice(end);
+        const nextVal = before + snippet + after;
+
+        markLocalEdit(fid);
+        cancelBlurFlush(fid);
+        ta.value = nextVal;
+        handleLocalFieldInput(fid, nextVal);
+        flushFieldSync(fid);
+        ta.focus();
+        try {
+          const caret = start + snippet.length;
+          ta.setSelectionRange(caret, caret);
+        } catch (e) {}
+      }
+
+      /*
+       * 語音輸入專用：永遠附加到文章尾部（append mode）。
+       * 小學課堂場景下，Scribble／點選常把 caret 留在句中；若沿用 insertTextIntoField
+       * 會把整句廣東話插進中間，破壞文意。句式錦囊仍用 insertTextIntoField（游標處插入）。
+       */
+      function appendTextToField(fid, snippet) {
+        if (!canEditField(fid)) {
+          showToast('此書寫格由其他隊友負責，如需幫忙請先按「🔓 協助代填」喔！');
+          return;
+        }
+        const ta = stepDOMRefs.textareas[fid];
+        if (!ta) return;
+
+        const finalVal = (ta.value || '') + snippet;
+        markLocalEdit(fid);
+        cancelBlurFlush(fid);
+        ta.value = finalVal;
+        handleLocalFieldInput(fid, finalVal);
+        flushFieldSync(fid);
+        ta.focus();
+        try {
+          ta.setSelectionRange(finalVal.length, finalVal.length);
+        } catch (e) {}
+      }
+
+      function applyFeelTemplate(templateText) {
+        if (!canEditField('feeling')) {
+          showToast('4號同學【感受心聲】目前為唯讀，如需代填請先按「🔓 協助代填」。');
+          return;
+        }
+        const ta = stepDOMRefs.textareas.feeling;
+        if (!ta) return;
+
+        markLocalEdit('feeling');
+        cancelBlurFlush('feeling');
+        ta.value = templateText;
+
+        if (currentRoomData && currentRoomData.fields) {
+          currentRoomData.fields.feeling = templateText;
+          currentRoomData.fields.feelTemplate = templateText;
+        }
+
+        updateRoomAtomic({
+          'fields/feeling': templateText,
+          'fields/feelTemplate': templateText
+        });
+        syncStepDataToDOM();
+        showToast('已載入參考開頭句！請用 Apple Pencil 修改並加上你的真實感受（最少 20 字）。', 3200);
+        ta.focus();
+      }
+
+      function toggleSenseSelection(senseId) {
+        if (!currentRoomData || !currentRoomData.fields) return;
+        let senses = Array.isArray(currentRoomData.fields.senses) ? currentRoomData.fields.senses.slice() : [];
+        const idx = senses.indexOf(senseId);
+        if (idx >= 0) {
+          senses.splice(idx, 1);
+        } else {
+          if (senses.length >= 2) {
+            showToast('已選滿 2 種感官！請先取消其中 1 種再重新挑選。');
+            return;
+          }
+          senses.push(senseId);
+        }
+        currentRoomData.fields.senses = senses;
+        updateRoomAtomic({ 'fields/senses': senses });
+        const st = STATIONS[renderedStationId] || STATIONS.lake;
+        populateChipsForField('obsDetail', st);
+        syncStepDataToDOM();
+      }
+
+      /* ========================================================================
+         11. 本地輸入處理（即時更新 UI + 600ms 獨立欄位防抖寫入）
+         ======================================================================== */
+      function handleLocalFieldInput(fid, val) {
+        if (currentRoomData && currentRoomData.fields) {
+          currentRoomData.fields[fid] = val;
+        }
+        editorGuard.pendingValues[fid] = val;
+        syncStepDataToDOM();
+
+        clearTimeout(editorGuard.debounceTimers[fid]);
+        editorGuard.debounceTimers[fid] = setTimeout(function () {
+          flushFieldSync(fid);
+        }, SYNC_DEBOUNCE_MS);
+      }
+
+      function flushFieldSync(fid) {
+        clearTimeout(editorGuard.debounceTimers[fid]);
+        editorGuard.debounceTimers[fid] = null;
+        if (editorGuard.pendingValues[fid] !== null) {
+          const valToSend = editorGuard.pendingValues[fid];
+          editorGuard.pendingValues[fid] = null;
+          const upd = {};
+          upd['fields/' + fid] = valToSend;
+          updateRoomAtomic(upd);
+        }
+      }
+
+      function flushAllFieldSyncs() {
+        ['move', 'obsOverall', 'obsDetail', 'feeling'].forEach(function (fid) {
+          cancelBlurFlush(fid);
+          flushFieldSync(fid);
+        });
+      }
+
+      /* ========================================================================
+         12. 零 DOM 銷毀同步函式 syncStepDataToDOM()
+         ======================================================================== */
+      function isFeelPersonalized(fields, station) {
+        const trimmed = String(fields.feeling || '').trim();
+        if (!trimmed) return false;
+        const tplTrimmed = String(fields.feelTemplate || '').trim();
+        if (tplTrimmed && trimmed === tplTrimmed) return false;
+        if (station && Array.isArray(station.feelPrompts)) {
+          const matchesPreset = station.feelPrompts.some(function (p) {
+            return p.trim() === trimmed;
+          });
+          if (matchesPreset) return false;
+        }
+        return true;
+      }
+
+      function syncStepDataToDOM() {
+        if (!currentRoomData || activeView !== 'writing') return;
+        const f = currentRoomData.fields || {};
+        const st = STATIONS[renderedStationId] || STATIONS.lake;
+
+        const moveOk = countChars(f.move) >= MIN_CHARS;
+        const sensesCount = Array.isArray(f.senses) ? f.senses.length : 0;
+        const obsOk = sensesCount === 2 && countChars(f.obsOverall) >= MIN_CHARS && countChars(f.obsDetail) >= MIN_CHARS;
+        const feelPersOk = isFeelPersonalized(f, st);
+        const feelCharsOk = countChars(f.feeling) >= MIN_CHARS;
+        const feelOk = feelPersOk && feelCharsOk;
+
+        $('stepPillsContainer').querySelectorAll('.step-pill').forEach(function (pill) {
+          const s = Number(pill.getAttribute('data-step'));
+          pill.classList.toggle('current', s === renderedStepNum);
+          const isDone = (s === 1 && moveOk) || (s === 2 && obsOk) || (s === 3 && feelOk);
+          pill.classList.toggle('done', isDone && s !== renderedStepNum);
+        });
+
+        Object.keys(stepDOMRefs.textareas).forEach(function (fid) {
+          const ta = stepDOMRefs.textareas[fid];
+          if (!ta) return;
+
+          const remoteVal = String(f[fid] || '');
+          const isFocused = (document.activeElement === ta);
+          /* 書寫中／剛 Scribble 完／Pencil 仍活躍／本地鎖內：禁止 Firebase 回傳覆寫 */
+          const blockRemoteOverwrite = isFocused || isFieldLocallyGuarded(fid);
+
+          if (!blockRemoteOverwrite) {
+            if (ta.value !== remoteVal) {
+              ta.value = remoteVal;
+            }
+          }
+
+          const roleObj = ROLES.find(function (r) { return r.fieldId === fid; });
+          const claim = currentRoomData.roles && roleObj && currentRoomData.roles[roleObj.id];
+          const isOwner = isSoloMode || Boolean(claim && claim.ownerId === clientId);
+          const editable = isOwner || Boolean(localAssistUnlocked[fid]);
+
+          if (ta.readOnly !== !editable) {
+            ta.readOnly = !editable;
+          }
+
+          const ownerTag = stepDOMRefs.ownerTags[fid];
+          const assistBtn = stepDOMRefs.assistBtns[fid];
+          if (ownerTag) {
+            if (isSoloMode) {
+              ownerTag.textContent = '🧪 老師試玩模式（可書寫）';
+              ownerTag.className = 'field-owner-status';
+            } else if (isOwner) {
+              ownerTag.textContent = '✅ 輪到你書寫！';
+              ownerTag.className = 'field-owner-status';
+            } else if (localAssistUnlocked[fid]) {
+              ownerTag.textContent = '🔓 協助代填中';
+              ownerTag.className = 'field-owner-status assist-tag';
+            } else {
+              ownerTag.textContent = '👀 觀看隊友即時同步中';
+              ownerTag.className = 'field-owner-status readonly-tag';
+            }
+          }
+
+          if (assistBtn) {
+            assistBtn.style.display = isOwner ? 'none' : 'inline-flex';
+            assistBtn.classList.toggle('active', Boolean(localAssistUnlocked[fid]));
+            assistBtn.textContent = localAssistUnlocked[fid] ? '🔒 結束代填' : '🔓 協助代填';
+          }
+
+          const liveVal = blockRemoteOverwrite ? ta.value : remoteVal;
+          const cnt = countChars(liveVal);
+          const met = cnt >= MIN_CHARS;
+
+          const charLabel = stepDOMRefs.charLabels[fid];
+          if (charLabel) {
+            charLabel.textContent = '📝 字數進度：' + cnt + ' / ' + MIN_CHARS + ' 字' + (met ? ' ✅ 已達標（可繼續發揮）' : '（不設上限）');
+            charLabel.className = 'metric-pill' + (met ? ' met' : '');
+          }
+
+          const fill = stepDOMRefs.progressFills[fid];
+          if (fill) {
+            const pct = Math.min(100, Math.round((cnt / MIN_CHARS) * 100));
+            fill.style.width = pct + '%';
+            fill.classList.toggle('complete', met);
+          }
+        });
+
+        if (renderedStepNum === 2) {
+          const senses = Array.isArray(f.senses) ? f.senses : [];
+          Object.keys(stepDOMRefs.senseBtns).forEach(function (sid) {
+            stepDOMRefs.senseBtns[sid].classList.toggle('selected', senses.indexOf(sid) >= 0);
+          });
+        }
+
+        if (renderedStepNum === 3) {
+          const taFeel = stepDOMRefs.textareas.feeling;
+          const liveFeel = taFeel ? taFeel.value : (f.feeling || '');
+          const livePersOk = isFeelPersonalized({ feeling: liveFeel, feelTemplate: f.feelTemplate }, st);
+          const badge = stepDOMRefs.feelPersonalBadge;
+          if (badge) {
+            if (!liveFeel.trim()) {
+              badge.textContent = '✏️ 個人化微調：請點選範本並寫下感想';
+              badge.className = 'metric-pill warn';
+            } else if (!livePersOk) {
+              badge.textContent = '✏️ 個人化微調：尚未修改原句喔！';
+              badge.className = 'metric-pill warn';
+            } else {
+              badge.textContent = '✏️ 個人化微調：✅ 已加入個人想法';
+              badge.className = 'metric-pill met';
+            }
+          }
+
+          stepDOMRefs.feelTemplateBtns.forEach(function (btn) {
+            const idx = Number(btn.getAttribute('data-feel-idx'));
+            btn.classList.toggle('active', st.feelPrompts[idx] === f.feelTemplate);
+          });
+        }
+
+        if (stepDOMRefs.nextBtn) {
+          if (renderedStepNum === 1) {
+            const liveMove = stepDOMRefs.textareas.move ? stepDOMRefs.textareas.move.value : f.move;
+            stepDOMRefs.nextBtn.disabled = countChars(liveMove) < MIN_CHARS;
+          } else if (renderedStepNum === 2) {
+            const liveScene = stepDOMRefs.textareas.obsOverall ? stepDOMRefs.textareas.obsOverall.value : f.obsOverall;
+            const liveDetail = stepDOMRefs.textareas.obsDetail ? stepDOMRefs.textareas.obsDetail.value : f.obsDetail;
+            stepDOMRefs.nextBtn.disabled = !(sensesCount === 2 && countChars(liveScene) >= MIN_CHARS && countChars(liveDetail) >= MIN_CHARS);
+          } else if (renderedStepNum === 3) {
+            const liveFeel = stepDOMRefs.textareas.feeling ? stepDOMRefs.textareas.feeling.value : f.feeling;
+            const livePersOk = isFeelPersonalized({ feeling: liveFeel, feelTemplate: f.feelTemplate }, st);
+            stepDOMRefs.nextBtn.disabled = !(moveOk && obsOk && livePersOk && countChars(liveFeel) >= MIN_CHARS);
+          }
+        }
+
+        updateInspirationBag(f);
+      }
+
+      function updateInspirationBag(f) {
+        const vals = {
+          move: (stepDOMRefs.textareas.move && document.activeElement === stepDOMRefs.textareas.move) ? stepDOMRefs.textareas.move.value : (f.move || ''),
+          obsOverall: (stepDOMRefs.textareas.obsOverall && document.activeElement === stepDOMRefs.textareas.obsOverall) ? stepDOMRefs.textareas.obsOverall.value : (f.obsOverall || ''),
+          obsDetail: (stepDOMRefs.textareas.obsDetail && document.activeElement === stepDOMRefs.textareas.obsDetail) ? stepDOMRefs.textareas.obsDetail.value : (f.obsDetail || ''),
+          feeling: (stepDOMRefs.textareas.feeling && document.activeElement === stepDOMRefs.textareas.feeling) ? stepDOMRefs.textareas.feeling.value : (f.feeling || '')
+        };
+
+        const mapSegs = [
+          { el: $('bagSegMove'), val: vals.move, ph: '【1號・移動】等待出發描寫⋯⋯' },
+          { el: $('bagSegScene'), val: vals.obsOverall, ph: '【2號・景物】等待整體外觀描寫⋯⋯' },
+          { el: $('bagSegDetail'), val: vals.obsDetail, ph: '【3號・細節】等待細節與感官描寫⋯⋯' },
+          { el: $('bagSegFeel'), val: vals.feeling, ph: '【4號・感受】等待心情與讚歎⋯⋯' }
+        ];
+
+        let total = 0;
+        mapSegs.forEach(function (item) {
+          const clean = item.val.trim();
+          total += countChars(clean);
+          item.el.textContent = clean ? clean : item.ph;
+          item.el.classList.toggle('bag-placeholder', !clean);
+        });
+        $('bagTotalChars').textContent = total;
+      }
+
+      /* ========================================================================
+         13. 廣東話全句連續語音輸入引擎（yue-Hant-HK → zh-HK 回退・強化去重・停頓自動續錄）
+         ======================================================================== */
+      const voiceState = {
+        active: false,
+        manualStop: false,
+        targetFieldId: null,
+        recognition: null,
+        committedText: '',
+        interimText: '',
+        lastFinalChunk: '',
+        /* 近期 final 片段（時間窗去重）：Safari 常在 session 重啟後重送同一句 */
+        recentFinals: [],
+        resolvedLang: 'zh-HK'
+      };
+
+      const VOICE_DEDUP_WINDOW_MS = 12000;
+      const VOICE_DEDUP_MAX_ITEMS = 8;
+
+      function normalizeVoiceChunk(str) {
+        return String(str || '')
+          .trim()
+          .replace(/\s+/g, '')
+          .replace(/[。．\.！!？?…，,、]/g, '');
+      }
+
+      function rememberVoiceFinal(clean) {
+        const now = Date.now();
+        const norm = normalizeVoiceChunk(clean);
+        voiceState.lastFinalChunk = clean;
+        voiceState.recentFinals.push({ norm: norm, raw: clean, at: now });
+        voiceState.recentFinals = voiceState.recentFinals.filter(function (item) {
+          return (now - item.at) <= VOICE_DEDUP_WINDOW_MS;
+        });
+        if (voiceState.recentFinals.length > VOICE_DEDUP_MAX_ITEMS) {
+          voiceState.recentFinals = voiceState.recentFinals.slice(-VOICE_DEDUP_MAX_ITEMS);
+        }
+      }
+
+      /**
+       * 穩定去重：避免僅比 lastFinalChunk 時，Safari 重送「上一句+新字」或整句重播造成重複插入。
+       */
+      function shouldAcceptVoiceFinal(clean) {
+        if (!clean) return false;
+        const norm = normalizeVoiceChunk(clean);
+        if (!norm) return false;
+
+        const committedNorm = normalizeVoiceChunk(voiceState.committedText);
+        if (committedNorm && (committedNorm.indexOf(norm) >= 0 || norm === committedNorm)) {
+          return false;
+        }
+        /* 新片段已完全包含於 committed 尾端（常見重送） */
+        if (committedNorm && committedNorm.slice(-norm.length) === norm) {
+          return false;
+        }
+
+        const now = Date.now();
+        for (let i = 0; i < voiceState.recentFinals.length; i++) {
+          const item = voiceState.recentFinals[i];
+          if ((now - item.at) > VOICE_DEDUP_WINDOW_MS) continue;
+          if (item.norm === norm) return false;
+          /* 新字串只是舊片段的延伸前綴重複（例如「好靚」→「好靚呀」已接受後又來「好靚」） */
+          if (item.norm.indexOf(norm) === 0 && norm.length < item.norm.length) return false;
+          if (norm.indexOf(item.norm) === 0 && norm.length > item.norm.length) {
+            /* 延伸句：接受，但先從 committed 去掉已被包含的舊短句，改由呼叫端處理 */
+            return true;
+          }
+        }
+        return true;
+      }
+
+      function appendVoiceFinal(clean) {
+        if (!shouldAcceptVoiceFinal(clean)) return false;
+
+        const norm = normalizeVoiceChunk(clean);
+        let nextCommitted = voiceState.committedText;
+        /* 新 final 為近期短句延伸時，先裁掉已提交的短句再拼接，減少「好靚好靚呀」 */
+        for (let i = voiceState.recentFinals.length - 1; i >= 0; i--) {
+          const prev = voiceState.recentFinals[i];
+          if (norm.indexOf(prev.norm) === 0 && norm.length > prev.norm.length) {
+            if (nextCommitted.slice(-prev.raw.length) === prev.raw) {
+              nextCommitted = nextCommitted.slice(0, -prev.raw.length);
+            }
+            break;
+          }
+        }
+
+        voiceState.committedText = nextCommitted + clean;
+        rememberVoiceFinal(clean);
+        return true;
+      }
+
+      function pickCantoneseSpeechLang() {
+        /*
+         * yue-Hant-HK 更貼近廣東話（粵語）辨識；部分舊版 WebKit 僅認 zh-HK。
+         * 優先嘗試 yue-Hant-HK，launchSpeechSession 失敗時回退 zh-HK。
+         */
+        return 'yue-Hant-HK';
+      }
+
+      function startCantoneseVoiceInput(fid) {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          showToast('此瀏覽器未開放網頁語音介面，請點擊書寫格並使用 iPad 鍵盤右下角 🎤 廣東話聽寫！', 4200);
+          const ta = stepDOMRefs.textareas[fid];
+          if (ta) ta.focus();
+          return;
+        }
+
+        stopVoiceRecognitionInternal(true);
+
+        const roleObj = ROLES.find(function (r) { return r.fieldId === fid; });
+        voiceState.active = true;
+        voiceState.manualStop = false;
+        voiceState.targetFieldId = fid;
+        voiceState.committedText = '';
+        voiceState.interimText = '';
+        voiceState.lastFinalChunk = '';
+        voiceState.recentFinals = [];
+        voiceState.resolvedLang = pickCantoneseSpeechLang();
+
+        $('voiceTargetLabel').textContent = '🎙️ 廣東話全句輸入 → ' + (roleObj ? roleObj.badge : fid);
+        updateVoiceBannerDisplay();
+        $('voiceBanner').classList.add('active');
+
+        launchSpeechSession();
+      }
+
+      function launchSpeechSession() {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec || !voiceState.active) return;
+
+        try {
+          const rec = new SpeechRec();
+          rec.lang = voiceState.resolvedLang || 'zh-HK';
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.maxAlternatives = 1;
+
+          rec.onresult = function (event) {
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const res = event.results[i];
+              const txt = (res[0] && res[0].transcript) ? res[0].transcript : '';
+              if (res.isFinal) {
+                appendVoiceFinal(txt.trim());
+              } else {
+                interim += txt;
+              }
+            }
+            voiceState.interimText = interim;
+            updateVoiceBannerDisplay();
+          };
+
+          rec.onerror = function (ev) {
+            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+              showToast('請允許瀏覽器使用咪高峰，或改用 iPad 鍵盤的 🎤 聽寫鍵喔！', 3800);
+              stopVoiceRecognitionInternal(true);
+              return;
+            }
+            /* 語言標籤不被引擎接受時，回退 zh-HK 再試（向下兼容） */
+            if (ev.error === 'language-not-supported' && voiceState.resolvedLang !== 'zh-HK') {
+              voiceState.resolvedLang = 'zh-HK';
+            }
+          };
+
+          rec.onend = function () {
+            if (voiceState.active && !voiceState.manualStop) {
+              if (voiceState.interimText.trim()) {
+                appendVoiceFinal(voiceState.interimText.trim());
+                voiceState.interimText = '';
+                updateVoiceBannerDisplay();
+              }
+              setTimeout(function () {
+                if (voiceState.active && !voiceState.manualStop) {
+                  /* 不清空 recentFinals：跨 session 重啟仍可擋重複句 */
+                  launchSpeechSession();
+                }
+              }, 180);
+            }
+          };
+
+          voiceState.recognition = rec;
+          rec.start();
+        } catch (err) {
+          if (voiceState.resolvedLang !== 'zh-HK') {
+            voiceState.resolvedLang = 'zh-HK';
+            try {
+              launchSpeechSession();
+              return;
+            } catch (err2) {}
+          }
+          showToast('無法啟動語音輸入，請改用 Apple Pencil 手寫或 iPad 鍵盤聽寫。', 3200);
+          stopVoiceRecognitionInternal(true);
+        }
+      }
+
+      function updateVoiceBannerDisplay() {
+        $('voiceCommittedSpan').textContent = voiceState.committedText;
+        $('voiceInterimSpan').textContent = (!voiceState.committedText && !voiceState.interimText)
+          ? '請開始用廣東話清晰說出句子⋯⋯'
+          : voiceState.interimText;
+      }
+
+      function stopVoiceRecognitionInternal(hideBanner) {
+        voiceState.manualStop = true;
+        voiceState.active = false;
+        if (voiceState.recognition) {
+          try { voiceState.recognition.stop(); } catch (e) {}
+          voiceState.recognition = null;
+        }
+        if (hideBanner) {
+          $('voiceBanner').classList.remove('active');
+        }
+      }
+
+      function commitVoiceToTextarea() {
+        const fid = voiceState.targetFieldId;
+        let fullSentence = (voiceState.committedText + voiceState.interimText).trim();
+        stopVoiceRecognitionInternal(true);
+
+        if (!fullSentence) {
+          showToast('還未錄到語音內容喔！');
+          return;
+        }
+
+        if (!/[。！？!?\.…]$/.test(fullSentence)) {
+          fullSentence += '。';
+        }
+
+        /* 課堂寫作：語音永遠 append 到文末，避免 Scribble 游標在句中時插壞文章 */
+        appendTextToField(fid, fullSentence);
+        showToast('✅ 已加到文章尾部！');
+      }
+
+      /* ========================================================================
+         14. 完成尋頁、作品庫儲存、證書與報告渲染
+         ======================================================================== */
+      function buildCurrentTravelogueRecord() {
+        const stId = (currentRoomData && currentRoomData.meta && currentRoomData.meta.selectedStation) || 'lake';
+        const st = STATIONS[stId] || STATIONS.lake;
+        const f = (currentRoomData && currentRoomData.fields) || {};
+        const roomId = (currentRoomData && currentRoomData.roomId) || '4001';
+
+        const parts = [
+          String(f.move || '').trim(),
+          String(f.obsOverall || '').trim(),
+          String(f.obsDetail || '').trim(),
+          String(f.feeling || '').trim()
+        ].filter(Boolean);
+
+        const joined = parts.map(function (p) {
+          return /[。！？!?…]$/.test(p) ? p : (p + '。');
+        }).join('');
+
+        return {
+          id: 'rec_' + Date.now(),
+          roomId: roomId,
+          groupTitle: getGroupDisplayTitle(roomId),
+          stationId: st.id,
+          stationName: st.name,
+          stationIcon: st.icon,
+          senses: Array.isArray(f.senses) ? f.senses.slice() : [],
+          move: String(f.move || '').trim(),
+          obsOverall: String(f.obsOverall || '').trim(),
+          obsDetail: String(f.obsDetail || '').trim(),
+          feeling: String(f.feeling || '').trim(),
+          fullText: joined,
+          totalChars: countChars(joined),
+          completedAt: new Date().toLocaleString('zh-Hant-HK', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit'
+          })
+        };
+      }
+
+      function completeExpedition() {
+        flushAllFieldSyncs();
+        const stId = (currentRoomData && currentRoomData.meta && currentRoomData.meta.selectedStation) || 'lake';
+        updateRoomAtomic({
+          'meta/phase': 'complete',
+          'meta/completedStation': stId
+        });
+        if (currentRoomData) {
+          currentRoomData.meta.phase = 'complete';
+          currentRoomData.meta.completedStation = stId;
+          handleRoomSnapshot(currentRoomData);
+        }
+
+        const record = buildCurrentTravelogueRecord();
+        saveRecordToArchive(record);
+        playSuccessChimeSFX();
+      }
+
+      function loadArchive() {
+        try {
+          const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return [];
+      }
+
+      function saveRecordToArchive(record) {
+        const list = loadArchive();
+        const duplicateIdx = list.findIndex(function (item) {
+          return item.roomId === record.roomId && item.stationId === record.stationId && item.fullText === record.fullText;
+        });
+        if (duplicateIdx >= 0) list.splice(duplicateIdx, 1);
+        list.unshift(record);
+        try {
+          localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
+        } catch (e) {}
+        updateArchiveCounter();
+      }
+
+      function updateArchiveCounter() {
+        $('archiveCountTop').textContent = loadArchive().length;
+      }
+
+      function renderCompleteView() {
+        if (!currentRoomData) return;
+        const rec = buildCurrentTravelogueRecord();
+        presentationRecord = rec;
+
+        $('certGroupName').textContent = rec.groupTitle;
+        $('certStationName').textContent = rec.stationIcon + ' ' + rec.stationName;
+        $('certDateText').textContent = '完成日期：' + rec.completedAt;
+
+        $('certRolesRow').innerHTML = ROLES.map(function (r) {
+          return (
+            '<div class="cert-role-card">' +
+              '<div style="font-weight:900; color:var(--sage-dark);">' + r.fullLabel + '</div>' +
+              '<div style="margin-top:4px; font-size:0.84rem; color:var(--ink-muted);">' + r.desc + '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        $('reportTitle').textContent = '《我們的香港公園遊記：' + rec.stationName + '》';
+        const senseNames = rec.senses.map(function (sid) {
+          const s = SENSES.find(function (x) { return x.id === sid; });
+          return s ? s.label : sid;
+        }).join(' ＋ ');
+        $('reportMeta').textContent = rec.groupTitle + ' ｜ 運用感官：' + (senseNames || '五感觀察') + ' ｜ 全文共 ' + rec.totalChars + ' 字';
+        $('reportFullParagraph').textContent = rec.fullText;
+
+        const breakdownData = [
+          { title: '👣 1號同學【移動先鋒】', text: rec.move },
+          { title: '🖼️ 2號同學【觀察・景物】', text: rec.obsOverall },
+          { title: '🔍 3號同學【觀察・細節】', text: rec.obsDetail },
+          { title: '❤️ 4號同學【感受心聲】', text: rec.feeling }
+        ];
+        $('reportBreakdownGrid').innerHTML = breakdownData.map(function (b) {
+          return (
+            '<div class="breakdown-item">' +
+              '<h4>' + escapeHtml(b.title) + '</h4>' +
+              '<p>' + escapeHtml(b.text) + '</p>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      /* ========================================================================
+         15. 全螢幕「🎤 小組匯報模式」（3 頁簡報）
+         ======================================================================== */
+      function openPresentation(record) {
+        presentationRecord = record || buildCurrentTravelogueRecord();
+        presentationSlideIdx = 0;
+        $('presentationOverlay').classList.add('active');
+        renderPresentationSlide();
+      }
+
+      function renderPresentationSlide() {
+        const rec = presentationRecord;
+        if (!rec) return;
+        const st = STATIONS[rec.stationId] || STATIONS.lake;
+
+        $('presSlideCounter').textContent = '第 ' + (presentationSlideIdx + 1) + ' / 3 頁';
+        $('presDots').textContent = ['① 封面與路線移動', '② 景點觀察與細節', '③ 感受心聲與結語']
+          .map(function (lbl, i) { return i === presentationSlideIdx ? ('【' + lbl + '】') : lbl; })
+          .join('　');
+
+        $('btnPresPrev').disabled = presentationSlideIdx === 0;
+        $('btnPresNext').disabled = presentationSlideIdx === 2;
+
+        const stage = $('presSlideContent');
+        if (presentationSlideIdx === 0) {
+          stage.innerHTML =
+            '<div style="text-align:center;">' +
+              '<div style="font-size:2.8rem; margin-bottom:6px;">🐦 ' + st.icon + '</div>' +
+              '<div style="display:inline-block; background:#e6f3e8; color:#2f5c3a; font-weight:800; padding:6px 16px; border-radius:999px; margin-bottom:10px;">' + escapeHtml(rec.groupTitle) + ' 小組匯報</div>' +
+              '<h2 style="font-family:var(--font-serif); font-size:2rem; color:var(--sage-dark); margin:0 0 18px;">《我們的香港公園遊記：' + escapeHtml(rec.stationName) + '》</h2>' +
+            '</div>' +
+            '<div style="background:#eef6e8; border:2px solid #c5dbb8; border-radius:16px; padding:12px 18px; margin-bottom:16px; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; font-weight:800; color:#2d5734;">' +
+              '<span>🏛️ 香港公園大門口</span>' +
+              '<span style="color:#dc7242;">━━ 🐦 波波領航 ━━▶</span>' +
+              '<span style="font-size:1.15rem;">' + st.icon + ' ' + escapeHtml(rec.stationName) + '</span>' +
+            '</div>' +
+            '<div style="background:#fffef8; border:2px solid #cfe0cb; border-radius:16px; padding:20px 24px;">' +
+              '<div style="font-weight:900; color:var(--sage-dark); margin-bottom:8px;">👣 1號同學【移動先鋒】朗讀：</div>' +
+              '<div style="font-family:var(--font-serif); font-size:1.4rem; line-height:1.95; color:#222a22;">' + escapeHtml(rec.move) + '</div>' +
+            '</div>';
+        } else if (presentationSlideIdx === 1) {
+          const senseLabels = rec.senses.map(function (sid) {
+            const s = SENSES.find(function (x) { return x.id === sid; });
+            return s ? s.label : sid;
+          });
+          stage.innerHTML =
+            '<h2 style="font-family:var(--font-serif); font-size:1.65rem; color:var(--sage-dark); margin:0 0 12px; text-align:center;">👀 景點觀察與細節描寫</h2>' +
+            '<div style="text-align:center; margin-bottom:16px;">' +
+              (senseLabels.length ? senseLabels.map(function (lbl) {
+                return '<span class="status-pill local" style="margin:0 4px;">' + lbl + '</span>';
+              }).join('') : '<span class="status-pill local">五感觀察</span>') +
+            '</div>' +
+            '<div style="background:#f3f9fb; border:2px solid #bcdbe6; border-radius:16px; padding:18px 22px; margin-bottom:16px;">' +
+              '<div style="font-weight:900; color:#255d73; margin-bottom:6px;">🖼️ 2號同學【觀察・景物】朗讀：</div>' +
+              '<div style="font-family:var(--font-serif); font-size:1.35rem; line-height:1.9; color:#222a22;">' + escapeHtml(rec.obsOverall) + '</div>' +
+            '</div>' +
+            '<div style="background:#fdf5ef; border:2px solid #ecc6ad; border-radius:16px; padding:18px 22px;">' +
+              '<div style="font-weight:900; color:#9e4714; margin-bottom:6px;">🔍 3號同學【觀察・細節】朗讀：</div>' +
+              '<div style="font-family:var(--font-serif); font-size:1.35rem; line-height:1.9; color:#222a22;">' + escapeHtml(rec.obsDetail) + '</div>' +
+            '</div>';
+        } else {
+          stage.innerHTML =
+            '<h2 style="font-family:var(--font-serif); font-size:1.65rem; color:var(--sage-dark); margin:0 0 16px; text-align:center;">❤️ 感受心聲與小小導賞員結語</h2>' +
+            '<div style="background:#fceff2; border:2px solid #e6bac4; border-radius:16px; padding:20px 24px; margin-bottom:18px;">' +
+              '<div style="font-weight:900; color:#9e3141; margin-bottom:8px;">❤️ 4號同學【感受心聲】朗讀：</div>' +
+              '<div style="font-family:var(--font-serif); font-size:1.38rem; line-height:1.9; color:#421c22;">「' + escapeHtml(rec.feeling) + '」</div>' +
+            '</div>' +
+            '<div style="background:#fbf6e8; border:2px solid #e2cfa4; border-radius:16px; padding:18px 22px;">' +
+              '<strong style="font-size:1.08rem; color:#7b5114;">💬 小小導賞員結語 &amp; 課堂交流（全文共 ' + rec.totalChars + ' 字）：</strong>' +
+              '<ul style="margin:10px 0 0; padding-left:22px; font-size:1.05rem; line-height:1.85; color:#3d3528;">' +
+                '<li>多謝各位老師和同學細心聆聽我們介紹「' + escapeHtml(rec.stationName) + '」！</li>' +
+                '<li>大家最喜歡我們哪一句「步移法」或感官細節描寫呢？</li>' +
+                '<li>歡迎大家提出寶貴意見，令我們的遊記更上一層樓！</li>' +
+              '</ul>' +
+            '</div>';
+        }
+      }
+
+      /* ========================================================================
+         16. 電郵交給老師（免 Outlook 友善引導：網頁版 Gmail / Outlook / mailto / 一鍵複製）
+         ======================================================================== */
+      function getInitialTeacherEmail() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const fromUrl = (params.get('teacher') || '').trim();
+          if (fromUrl) {
+            localStorage.setItem(TEACHER_EMAIL_KEY, fromUrl);
+            return fromUrl;
+          }
+        } catch (e) {}
+        try {
+          return (localStorage.getItem(TEACHER_EMAIL_KEY) || '').trim();
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function isValidEmailAddress(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+      }
+
+      function openEmailModal(record) {
+        const rec = record || buildCurrentTravelogueRecord();
+        const subject = '【香港公園尋頁記】' + rec.groupTitle + '－' + rec.stationName + '遊記作品';
+        const body = [
+          '老師您好：',
+          '',
+          '這是我們小組完成的《小小導賞員：香港公園尋頁記》協作遊記作品！',
+          '━━━━━━━━━━━━━━━━━━',
+          '組別：' + rec.groupTitle,
+          '探索景點：' + rec.stationIcon + ' ' + rec.stationName,
+          '完成時間：' + rec.completedAt,
+          '━━━━━━━━━━━━━━━━━━',
+          '【完整遊記】（全文共 ' + rec.totalChars + ' 字）',
+          rec.fullText,
+          '',
+          '【四位同學分工段落與字數】',
+          '1號同學【移動先鋒】（' + countChars(rec.move) + ' 字）：' + rec.move,
+          '2號同學【觀察・景物】（' + countChars(rec.obsOverall) + ' 字）：' + rec.obsOverall,
+          '3號同學【觀察・細節】（' + countChars(rec.obsDetail) + ' 字）：' + rec.obsDetail,
+          '4號同學【感受心聲】（' + countChars(rec.feeling) + ' 字）：' + rec.feeling,
+          '━━━━━━━━━━━━━━━━━━',
+          '小小導賞員敬上'
+        ].join('\n');
+
+        const emailInput = $('teacherEmailInput');
+        if (!emailInput.value.trim()) {
+          emailInput.value = getInitialTeacherEmail();
+        }
+
+        $('emailSubjectPreview').textContent = subject;
+        $('emailBodyPreview').textContent = body;
+
+        emailInput.oninput = function () {
+          try {
+            localStorage.setItem(TEACHER_EMAIL_KEY, emailInput.value.trim());
+          } catch (e) {}
+        };
+
+        function requireValidTeacherEmail() {
+          const to = emailInput.value.trim();
+          if (!isValidEmailAddress(to)) {
+            showToast('請先輸入或請老師填寫老師電郵地址喔！', 3400);
+            emailInput.focus();
+            return null;
+          }
+          try { localStorage.setItem(TEACHER_EMAIL_KEY, to); } catch (e) {}
+          return to;
+        }
+
+        $('btnCopyTeacherEmail').onclick = function () {
+          const to = requireValidTeacherEmail();
+          if (!to) return;
+          copyTextFallback(to);
+          const btn = $('btnCopyTeacherEmail');
+          btn.classList.add('btn-copy-success');
+          btn.textContent = '✅ 已複製電郵！';
+          showToast('📋 已複製老師電郵地址！');
+          setTimeout(function () {
+            btn.classList.remove('btn-copy-success');
+            btn.textContent = '📋 複製老師電郵';
+          }, 2200);
+        };
+
+        $('btnCopyEmailText').onclick = function () {
+          copyTextFallback('郵件標題：' + subject + '\n\n' + body);
+          const btn = $('btnCopyEmailText');
+          btn.classList.add('btn-copy-success');
+          btn.textContent = '✅ 已複製！';
+          showToast('📋 已複製完整郵件標題與遊記全文！可直接貼到任何網頁電郵。', 3200);
+          setTimeout(function () {
+            btn.classList.remove('btn-copy-success');
+            btn.textContent = '📋 一鍵複製完整郵件內容';
+          }, 2500);
+        };
+
+        $('btnSendViaGmail').onclick = function () {
+          const to = requireValidTeacherEmail();
+          if (!to) return;
+          const url = 'https://mail.google.com/mail/?view=cm&fs=1' +
+            '&to=' + encodeURIComponent(to) +
+            '&su=' + encodeURIComponent(subject) +
+            '&body=' + encodeURIComponent(body);
+          window.open(url, '_blank', 'noopener');
+          showToast('🌐 已為你開啟網頁版 Gmail，確認內容後按「傳送」即可！', 3500);
+        };
+
+        $('btnSendViaWebOutlook').onclick = function () {
+          const to = requireValidTeacherEmail();
+          if (!to) return;
+          const url = 'https://outlook.office.com/mail/deeplink/compose' +
+            '?to=' + encodeURIComponent(to) +
+            '&subject=' + encodeURIComponent(subject) +
+            '&body=' + encodeURIComponent(body);
+          window.open(url, '_blank', 'noopener');
+          showToast('🌐 已為你開啟網頁版 Outlook，確認內容後按「傳送」即可！', 3500);
+        };
+
+        $('btnSendViaMailto').onclick = function () {
+          const to = requireValidTeacherEmail();
+          if (!to) return;
+          const url = 'mailto:' + encodeURIComponent(to) +
+            '?subject=' + encodeURIComponent(subject) +
+            '&body=' + encodeURIComponent(body);
+          window.location.href = url;
+        };
+
+        $('btnEmailOpenPostcard').onclick = function () {
+          closeModal('modalEmail');
+          generateAndShowPostcard(rec);
+        };
+
+        openModal('modalEmail');
+      }
+
+      function copyTextFallback(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      /* ========================================================================
+         17. HTML5 Canvas 高畫質水彩作品圖卡生成與下載（1600 x 1200 PNG）
+         ======================================================================== */
+      function generateAndShowPostcard(record) {
+        const rec = record || buildCurrentTravelogueRecord();
+        const canvas = document.createElement('canvas');
+        canvas.width = 1600;
+        canvas.height = 1200;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#fdf8ec';
+        ctx.fillRect(0, 0, 1600, 1200);
+
+        [
+          { x: 180, y: 160, r: 340, color: 'rgba(130, 190, 142, 0.22)' },
+          { x: 1420, y: 200, r: 320, color: 'rgba(100, 174, 204, 0.20)' },
+          { x: 1380, y: 1050, r: 360, color: 'rgba(235, 166, 98, 0.20)' },
+          { x: 220, y: 1040, r: 300, color: 'rgba(218, 134, 146, 0.16)' }
+        ].forEach(function (w) {
+          const g = ctx.createRadialGradient(w.x, w.y, 10, w.x, w.y, w.r);
+          g.addColorStop(0, w.color);
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.strokeStyle = '#c9b385';
+        ctx.lineWidth = 6;
+        roundRectPath(ctx, 48, 48, 1504, 1104, 32);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#dfd0b0';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, 64, 64, 1472, 1072, 24);
+        ctx.stroke();
+
+        ctx.fillStyle = '#315e3a';
+        ctx.font = 'bold 54px "PingFang HK", "Noto Serif TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('《小小導賞員：香港公園尋頁記》', 800, 148);
+
+        ctx.fillStyle = '#4a8556';
+        roundRectPath(ctx, 480, 178, 640, 58, 29);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 28px "PingFang HK", "Noto Sans TC", sans-serif';
+        ctx.fillText(rec.stationIcon + ' ' + rec.stationName + '  ｜  ' + rec.groupTitle, 800, 217);
+
+        ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';
+        ctx.strokeStyle = '#ddd0b6';
+        ctx.lineWidth = 3;
+        roundRectPath(ctx, 110, 268, 1380, 620, 24);
+        ctx.fill();
+        ctx.stroke();
+
+        const textLen = rec.fullText.length;
+        let fontSize = 34;
+        let lineH = 58;
+        if (textLen > 240) { fontSize = 28; lineH = 46; }
+        if (textLen > 380) { fontSize = 23; lineH = 38; }
+        if (textLen > 560) { fontSize = 19; lineH = 31; }
+
+        ctx.fillStyle = '#252d25';
+        ctx.font = '500 ' + fontSize + 'px "PingFang HK", "Noto Serif TC", sans-serif';
+        ctx.textAlign = 'left';
+
+        const lines = wrapCJKText(ctx, '　　' + rec.fullText, 1280);
+        const maxLines = Math.floor(560 / lineH);
+        let drawY = 330;
+
+        lines.slice(0, maxLines).forEach(function (line, i) {
+          let out = line;
+          if (i === maxLines - 1 && lines.length > maxLines) {
+            out = out.slice(0, -2) + '⋯⋯';
+          }
+          ctx.fillText(out, 160, drawY);
+          drawY += lineH;
+        });
+
+        const colW = 330;
+        const startX = 115;
+        ROLES.forEach(function (r, idx) {
+          const x = startX + idx * (colW + 16);
+          ctx.fillStyle = '#f8f2e2';
+          ctx.strokeStyle = '#dfd1b3';
+          ctx.lineWidth = 2;
+          roundRectPath(ctx, x, 922, colW, 102, 16);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#3a6c44';
+          ctx.font = 'bold 23px "PingFang HK", "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(r.fullLabel, x + colW / 2, 966);
+
+          ctx.fillStyle = '#6c766c';
+          ctx.font = '500 18px "PingFang HK", "Noto Sans TC", sans-serif';
+          ctx.fillText('協作完成 ✓', x + colW / 2, 1002);
+        });
+
+        ctx.fillStyle = '#7d725d';
+        ctx.font = '500 22px "PingFang HK", "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('完成時間：' + rec.completedAt + '　｜　全文共 ' + rec.totalChars + ' 字', 115, 1088);
+
+        ctx.save();
+        ctx.translate(1420, 1058);
+        ctx.rotate(-0.16);
+        ctx.strokeStyle = '#c45464';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#c45464';
+        ctx.font = 'bold 22px "PingFang HK", "Noto Serif TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('尋頁成功', 0, -4);
+        ctx.font = 'bold 18px "PingFang HK", "Noto Serif TC", sans-serif';
+        ctx.fillText('香港公園', 0, 22);
+        ctx.restore();
+
+        lastGeneratedPostcardDataUrl = canvas.toDataURL('image/png');
+        $('postcardPreviewImg').src = lastGeneratedPostcardDataUrl;
+        openModal('modalPostcard');
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function wrapCJKText(ctx, text, maxWidth) {
+        const lines = [];
+        let cur = '';
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (ch === '\n') {
+            lines.push(cur);
+            cur = '';
+            continue;
+          }
+          const test = cur + ch;
+          if (ctx.measureText(test).width > maxWidth && cur.length > 0) {
+            lines.push(cur);
+            cur = ch;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      }
+
+      function downloadPostcardPng() {
+        if (!lastGeneratedPostcardDataUrl) return;
+        const a = document.createElement('a');
+        a.href = lastGeneratedPostcardDataUrl;
+        a.download = '香港公園尋頁記_水彩作品圖卡.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast('🖼️ 已開始下載水彩作品圖卡！');
+      }
+
+      /* ========================================================================
+         18. 課後重溫作品庫彈窗
+         ======================================================================== */
+      function openArchiveModal() {
+        const list = loadArchive();
+        const container = $('archiveListContainer');
+        if (!list.length) {
+          container.innerHTML = '<div style="text-align:center; padding:26px; color:var(--ink-muted);">暫時未有已儲存的遊記作品。完成一次尋頁任務就會自動保存在這裡喔！</div>';
+        } else {
+          container.innerHTML = list.map(function (rec, idx) {
+            return (
+              '<div class="archive-card">' +
+                '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:8px;">' +
+                  '<strong style="font-size:1.05rem; color:var(--sage-dark);">' + rec.stationIcon + ' ' + escapeHtml(rec.stationName) + '（' + escapeHtml(rec.groupTitle || (rec.roomId + '室')) + '）</strong>' +
+                  '<span style="font-size:0.86rem; color:var(--ink-muted);">' + escapeHtml(rec.completedAt) + '・' + rec.totalChars + ' 字</span>' +
+                '</div>' +
+                '<p style="margin:0 0 10px; font-size:0.95rem; line-height:1.65; color:#2b332b;">' + escapeHtml(rec.fullText) + '</p>' +
+                '<div style="display:flex; flex-wrap:wrap; gap:8px;">' +
+                  '<button type="button" class="btn-ghost-sm" data-arc-pres="' + idx + '">🎤 匯報模式</button>' +
+                  '<button type="button" class="btn-ghost-sm" data-arc-card="' + idx + '">🖼️ 水彩圖卡</button>' +
+                  '<button type="button" class="btn-ghost-sm" data-arc-mail="' + idx + '">📧 電郵交給老師</button>' +
+                  '<button type="button" class="btn-ghost-sm" style="color:#a93645;" data-arc-del="' + idx + '">🗑️ 刪除</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          container.querySelectorAll('[data-arc-pres]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const rec = list[Number(btn.getAttribute('data-arc-pres'))];
+              closeModal('modalArchive');
+              openPresentation(rec);
+            });
+          });
+          container.querySelectorAll('[data-arc-card]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const rec = list[Number(btn.getAttribute('data-arc-card'))];
+              closeModal('modalArchive');
+              generateAndShowPostcard(rec);
+            });
+          });
+          container.querySelectorAll('[data-arc-mail]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const rec = list[Number(btn.getAttribute('data-arc-mail'))];
+              closeModal('modalArchive');
+              openEmailModal(rec);
+            });
+          });
+          container.querySelectorAll('[data-arc-del]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const idx = Number(btn.getAttribute('data-arc-del'));
+              showCustomConfirm('刪除作品紀錄', '確定要從本機作品庫中刪除這篇遊記嗎？', function () {
+                list.splice(idx, 1);
+                try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
+                updateArchiveCounter();
+                openArchiveModal();
+                showToast('已刪除該篇紀錄。');
+              });
+            });
+          });
+        }
+        openModal('modalArchive');
+      }
+
+      /* ========================================================================
+         19. 全局事件綁定與啟動初始化
+         ======================================================================== */
+      function bindGlobalEvents() {
+        $('btnLeaveRoom').addEventListener('click', function () {
+          leaveRoomQuietly();
+          $('lobbyRoleRoom').style.display = 'none';
+          $('lobbyRoomPicker').style.display = 'block';
+        });
+
+        $('btnResetRoom').addEventListener('click', resetCurrentRoom);
+        $('btnStartExpedition').addEventListener('click', handleLaunchExpeditionClick);
+
+        $('btnRejoinGame').addEventListener('click', function () {
+          userManuallyInLobby = false;
+          if (currentRoomData) {
+            handleRoomSnapshot(currentRoomData);
+          }
+        });
+
+        $('btnTeacherSolo').addEventListener('click', startTeacherSoloMode);
+
+        document.querySelectorAll('.map-spot-node').forEach(function (node) {
+          node.addEventListener('click', function () {
+            triggerBoboFlightAndEnter(node.getAttribute('data-station'));
+          });
+        });
+
+        $('btnBackToLobbyFromMap').addEventListener('click', function () {
+          if (isSoloMode) {
+            leaveRoomQuietly();
+            switchView('lobby');
+            $('lobbyRoleRoom').style.display = 'none';
+            $('lobbyRoomPicker').style.display = 'block';
+          } else {
+            userManuallyInLobby = true;
+            switchView('lobby');
+            $('lobbyRoomPicker').style.display = 'none';
+            $('lobbyRoleRoom').style.display = 'block';
+            renderLobbyRoomDetails();
+          }
+        });
+
+        $('stepPillsContainer').querySelectorAll('.step-pill').forEach(function (pill) {
+          pill.addEventListener('click', function () {
+            const targetStep = Number(pill.getAttribute('data-step'));
+            flushAllFieldSyncs();
+            updateRoomAtomic({ 'meta/activeStep': targetStep });
+            if (currentRoomData) {
+              currentRoomData.meta.activeStep = targetStep;
+              handleRoomSnapshot(currentRoomData);
+            }
+          });
+        });
+
+        $('btnBackToMap').addEventListener('click', function () {
+          flushAllFieldSyncs();
+          updateRoomAtomic({ 'meta/phase': 'map' });
+          if (currentRoomData) {
+            currentRoomData.meta.phase = 'map';
+            handleRoomSnapshot(currentRoomData);
+          }
+        });
+
+        $('btnToggleBag').addEventListener('click', function () {
+          const body = $('bagBody');
+          const collapsed = body.classList.toggle('collapsed');
+          $('bagToggleArrow').textContent = collapsed ? '▸ 展開' : '▾ 收合';
+        });
+
+        $('floatingRoleBadge').addEventListener('click', function () {
+          flushAllFieldSyncs();
+          renderRolesGridInto('modalRolesGrid');
+          openModal('modalRoleSwitch');
+        });
+
+        $('btnVoiceClear').addEventListener('click', function () {
+          voiceState.committedText = '';
+          voiceState.interimText = '';
+          voiceState.lastFinalChunk = '';
+          voiceState.recentFinals = [];
+          updateVoiceBannerDisplay();
+        });
+        $('btnVoiceCancel').addEventListener('click', function () {
+          stopVoiceRecognitionInternal(true);
+        });
+        $('btnVoiceCommit').addEventListener('click', commitVoiceToTextarea);
+
+        $('btnOpenPresentation').addEventListener('click', function () {
+          openPresentation(buildCurrentTravelogueRecord());
+        });
+        $('btnOpenEmailModal').addEventListener('click', function () {
+          openEmailModal(buildCurrentTravelogueRecord());
+        });
+        $('btnExportPostcard').addEventListener('click', function () {
+          generateAndShowPostcard(buildCurrentTravelogueRecord());
+        });
+        $('btnDownloadPostcardPng').addEventListener('click', downloadPostcardPng);
+        $('btnOpenArchiveTop').addEventListener('click', openArchiveModal);
+        $('btnOpenArchiveComplete').addEventListener('click', openArchiveModal);
+        $('btnEditWorkAgain').addEventListener('click', function () {
+          updateRoomAtomic({ 'meta/phase': 'writing', 'meta/activeStep': 3 });
+          if (currentRoomData) {
+            currentRoomData.meta.phase = 'writing';
+            currentRoomData.meta.activeStep = 3;
+            handleRoomSnapshot(currentRoomData);
+          }
+        });
+
+        $('btnExitPresentation').addEventListener('click', function () {
+          $('presentationOverlay').classList.remove('active');
+        });
+        $('btnPresPrev').addEventListener('click', function () {
+          if (presentationSlideIdx > 0) {
+            presentationSlideIdx--;
+            renderPresentationSlide();
+          }
+        });
+        $('btnPresNext').addEventListener('click', function () {
+          if (presentationSlideIdx < 2) {
+            presentationSlideIdx++;
+            renderPresentationSlide();
+          }
+        });
+        window.addEventListener('keydown', function (ev) {
+          if (!$('presentationOverlay').classList.contains('active')) return;
+          if (ev.key === 'ArrowRight' && presentationSlideIdx < 2) {
+            presentationSlideIdx++;
+            renderPresentationSlide();
+          } else if (ev.key === 'ArrowLeft' && presentationSlideIdx > 0) {
+            presentationSlideIdx--;
+            renderPresentationSlide();
+          } else if (ev.key === 'Escape') {
+            $('presentationOverlay').classList.remove('active');
+          }
+        });
+
+        document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            closeModal(btn.getAttribute('data-close-modal'));
+          });
+        });
+
+        $('btnConfirmCancel').addEventListener('click', function () {
+          confirmCallback = null;
+          closeModal('modalConfirm');
+        });
+        $('btnConfirmOk').addEventListener('click', function () {
+          const cb = confirmCallback;
+          confirmCallback = null;
+          closeModal('modalConfirm');
+          if (typeof cb === 'function') cb();
+        });
+      }
+
+      window.onload = function () {
+        bindGlobalEvents();
+        updateArchiveCounter();
+        initSyncEngine();
+      };
+    })();
+  </script>
+</body>
+</html>
