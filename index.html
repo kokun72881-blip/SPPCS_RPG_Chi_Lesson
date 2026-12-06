@@ -2524,7 +2524,7 @@
         banner.classList.toggle('visible', Boolean(visible));
       }
 
-      /** 學生開啟 ?session=&room=：自動加入並顯示角色認領（跳過選房） */
+      /** 學生開啟 ?session=&room=：自動加入並進入等候室（跳過選房） */
       function applyClassroomRoomDeepLink() {
         const roomId = getRoomIdFromUrl();
         const sessionId = getSessionIdFromUrl();
@@ -2543,6 +2543,18 @@
         }
         joinRoom(roomId, { fromDeepLink: true });
         return true;
+      }
+
+      function applyClassroomRoomDeepLinkOnce() {
+        if (roomDeepLinkApplied) return false;
+        roomDeepLinkApplied = true;
+        try {
+          return applyClassroomRoomDeepLink();
+        } catch (err) {
+          roomDeepLinkApplied = false;
+          syncLog('deep link apply failed', (err && err.message) || err);
+          return false;
+        }
       }
 
       const ROLES = [
