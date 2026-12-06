@@ -1,0 +1,9 @@
+
+node_modules/
+package-lock.json
+.firebase/
+backups/
+patches/
+database-debug.log
+firebase-debug.log
+*.log
