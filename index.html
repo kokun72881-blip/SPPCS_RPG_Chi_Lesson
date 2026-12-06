@@ -8,6 +8,8 @@
   <!-- Firebase Compat 10.7.1 SDK (Realtime Database) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <!-- 純前端 QR Code（本地靜態檔，GitHub Pages／Netlify／Vercel 皆可） -->
+  <script src="qrcode.min.js"></script>
 
   <!-- 溫潤中文字體（支援離線自動回退至 iPad 原生 PingFang HK） -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -565,6 +567,96 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+    }
+
+    .teacher-tools-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* QR 課堂分組 Dashboard（純前端 QR，無需後端） */
+    .qr-deep-link-banner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      background: var(--teal-soft);
+      border: 1.5px solid #9cc7d4;
+      border-radius: 12px;
+      color: #1f5a6b;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .qr-deep-link-banner.visible {
+      display: block;
+    }
+
+    .qr-dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .qr-group-card {
+      background: #fffef9;
+      border: 2px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 12px 10px 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qr-group-card h4 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.05rem;
+      color: var(--sage-dark);
+    }
+
+    .qr-group-card .qr-room-id {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      font-weight: 700;
+    }
+
+    .qr-canvas-host {
+      width: 148px;
+      height: 148px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      border: 1px solid #e5dcc8;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .qr-canvas-host img,
+    .qr-canvas-host canvas {
+      display: block;
+      width: 148px !important;
+      height: 148px !important;
+    }
+
+    .qr-url-text {
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+      word-break: break-all;
+      line-height: 1.35;
+      max-width: 100%;
+    }
+
+    @media (max-width: 960px) {
+      .qr-dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 560px) {
+      .qr-dashboard-grid { grid-template-columns: 1fr; }
     }
 
     /* ==========================================================================
@@ -1585,6 +1677,7 @@
     </div>
 
     <div class="top-right-controls">
+      <button type="button" class="btn-ghost-sm" id="btnOpenQrDashboardTop" title="為每組產生 QR Code 課堂連結">📱 QR 課堂分組</button>
       <button type="button" class="btn-ghost-sm" id="btnOpenArchiveTop">📚 作品庫 (<span id="archiveCountTop">0</span>)</button>
       <button type="button" class="floating-role-badge" id="floatingRoleBadge" title="點擊隨時調整角色">
         <span class="room-chip" id="badgeRoomText">4001室</span>
@@ -1650,6 +1743,9 @@
 
       <!-- 1B：房間內認領 1–4 號角色 -->
       <div id="lobbyRoleRoom" class="story-card" style="display:none;">
+        <div id="qrDeepLinkBanner" class="qr-deep-link-banner" role="status">
+          📱 你已透過老師的 QR／課堂連結自動加入本組，請直接認領寫作角色。無需再選擇房間。
+        </div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
           <div>
             <h3 class="section-heading" style="margin-bottom:4px;">🚩 <span id="currentGroupTitleHeading">第 1 組（4001室）</span>：認領寫作角色</h3>
@@ -1683,12 +1779,15 @@
         </div>
       </div>
 
-      <!-- 獨立老師單機試玩入口 -->
+      <!-- 獨立老師單機試玩／QR 課堂分組入口 -->
       <div class="teacher-solo-bar">
         <div style="font-size:0.92rem; color:var(--ink-muted);">
-          <strong>👩‍🏫 老師課堂示範／單人測試：</strong>免等 3 人組隊，一鍵認領全部 4 個角色直接進入香港公園地圖。
+          <strong>👩‍🏫 老師課堂工具：</strong>可產生 8 組 QR 讓學生掃碼直達角色認領；或以單機試玩免等 3 人組隊。
         </div>
-        <button type="button" class="btn-secondary" style="min-height:44px; padding:8px 16px;" id="btnTeacherSolo">🧪 老師單機試玩（免等3人）</button>
+        <div class="teacher-tools-row">
+          <button type="button" class="btn-primary" style="min-height:44px; padding:8px 16px;" id="btnOpenQrDashboard">📱 QR 課堂分組</button>
+          <button type="button" class="btn-secondary" style="min-height:44px; padding:8px 16px;" id="btnTeacherSolo">🧪 老師單機試玩（免等3人）</button>
+        </div>
       </div>
     </section>
 
@@ -2016,7 +2115,27 @@
     </div>
   </div>
 
-  <!-- ==================== 彈窗 5：自訂確認視窗 ==================== -->
+  <!-- ==================== 彈窗 5：老師 QR 課堂分組 Dashboard ==================== -->
+  <div id="modalQrDashboard" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:980px;">
+      <div class="modal-header">
+        <h3>📱 QR 課堂分組</h3>
+        <button type="button" class="btn-ghost-sm" data-close-modal="modalQrDashboard">✖️ 關閉</button>
+      </div>
+      <p class="sub-desc" style="margin-bottom:14px;">
+        學生用 iPad 相機掃描對應組別的 QR Code，會自動開啟
+        <code>?room=4001</code>～<code>?room=4008</code> 連結、加入該房間並直接進入角色認領畫面（跳過選房）。
+        QR 於瀏覽器本機產生，無需後端。
+      </p>
+      <div id="qrDashboardGrid" class="qr-dashboard-grid"></div>
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin-top:16px; align-items:center;">
+        <span style="font-size:0.86rem; color:var(--ink-muted);">提示：可投影此頁，或按各組「複製連結」分享到 Classroom／Teams。</span>
+        <button type="button" class="btn-secondary" style="min-height:42px; padding:8px 14px;" id="btnCopyAllRoomLinks">📋 複製全部 8 組連結</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 6：自訂確認視窗 ==================== -->
   <div id="modalConfirm" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-box" style="max-width:460px;">
       <div class="modal-header">
@@ -2073,6 +2192,66 @@
         const idx = ROOM_IDS.indexOf(String(roomId));
         if (idx >= 0) return '第 ' + (idx + 1) + ' 組（' + roomId + '室）';
         return roomId + '室';
+      }
+
+      /* ---------- QR 課堂深連結（?room=4001…4008）---------- */
+      let joinedViaRoomQuery = false;
+
+      function getRoomIdFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const room = String(params.get('room') || '').trim();
+          if (ROOM_IDS.indexOf(room) >= 0) return room;
+        } catch (e) {}
+        return null;
+      }
+
+      /**
+       * 產生可分享的課堂加入網址，相容：
+       * - https://domain.com/?room=4001
+       * - https://user.github.io/repo/?room=4001
+       * - https://xxx.netlify.app/index.html?room=4001
+       * 保留目前 pathname，只覆寫 room 參數，方便 GitHub Pages 子路徑部署。
+       */
+      function buildClassroomJoinUrl(roomId) {
+        const url = new URL(window.location.href);
+        url.hash = '';
+        const keys = [];
+        url.searchParams.forEach(function (_v, k) { keys.push(k); });
+        keys.forEach(function (k) { url.searchParams.delete(k); });
+        url.searchParams.set('room', String(roomId));
+        return url.toString();
+      }
+
+      function setRoomQueryInUrl(roomId) {
+        try {
+          const url = new URL(window.location.href);
+          if (roomId) {
+            url.searchParams.set('room', String(roomId));
+          } else {
+            url.searchParams.delete('room');
+          }
+          window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+      }
+
+      function setQrDeepLinkBannerVisible(visible) {
+        const banner = $('qrDeepLinkBanner');
+        if (!banner) return;
+        banner.classList.toggle('visible', Boolean(visible));
+      }
+
+      /** 學生開啟 ?room=XXXX：自動加入並顯示角色認領（跳過選房） */
+      function applyClassroomRoomDeepLink() {
+        const roomId = getRoomIdFromUrl();
+        if (!roomId) {
+          joinedViaRoomQuery = false;
+          setQrDeepLinkBannerVisible(false);
+          return false;
+        }
+        joinRoom(roomId, { fromDeepLink: true });
+        showToast('已自動加入「' + getGroupDisplayTitle(roomId) + '」，請認領角色！', 3200);
+        return true;
       }
 
       const ROLES = [
@@ -2574,17 +2753,31 @@
       /* ========================================================================
          5. 雙模同步引擎：Firebase Compat 10.7.1 + BroadcastChannel / localStorage
          ======================================================================== */
+      let roomDeepLinkApplied = false;
+
       function setSyncPill(mode) {
+        const wasConnecting = syncMode === 'connecting';
         syncMode = mode;
         const pill = $('syncStatusPill');
-        if (!pill) return;
-        if (mode === 'cloud') {
-          pill.className = 'status-pill cloud';
-          pill.textContent = '☁️ 雲端即時同步';
-        } else {
-          pill.className = 'status-pill local';
-          pill.textContent = '💻 本機多分頁同步';
+        if (pill) {
+          if (mode === 'cloud') {
+            pill.className = 'status-pill cloud';
+            pill.textContent = '☁️ 雲端即時同步';
+          } else {
+            pill.className = 'status-pill local';
+            pill.textContent = '💻 本機多分頁同步';
+          }
         }
+        /* 同步引擎就緒後才套用 ?room= 深連結，避免仍在 connecting 時誤走本機房 */
+        if (wasConnecting && (mode === 'cloud' || mode === 'local')) {
+          applyClassroomRoomDeepLinkOnce();
+        }
+      }
+
+      function applyClassroomRoomDeepLinkOnce() {
+        if (roomDeepLinkApplied) return;
+        roomDeepLinkApplied = true;
+        applyClassroomRoomDeepLink();
       }
 
       function loadLocalRoomsStore() {
@@ -2795,7 +2988,9 @@
       /* ========================================================================
          6. 進出房間、3–4人防死鎖認領邏輯 & 全隊出發
          ======================================================================== */
-      function joinRoom(roomId) {
+      function joinRoom(roomId, options) {
+        const opts = options || {};
+        joinedViaRoomQuery = Boolean(opts.fromDeepLink);
         isSoloMode = false;
         userManuallyInLobby = false;
         leaveRoomQuietly();
@@ -2805,6 +3000,7 @@
         $('lobbyRoomPicker').style.display = 'none';
         $('lobbyRoleRoom').style.display = 'block';
         $('currentGroupTitleHeading').textContent = getGroupDisplayTitle(roomId);
+        setQrDeepLinkBannerVisible(joinedViaRoomQuery);
 
         const now = Date.now();
         if (syncMode === 'cloud' && firebaseDb) {
@@ -4899,11 +5095,101 @@
       }
 
       /* ========================================================================
+         18b. 老師 QR 課堂分組 Dashboard（純前端 QRCode）
+         ======================================================================== */
+      function renderQrDashboard() {
+        const grid = $('qrDashboardGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        if (typeof QRCode === 'undefined') {
+          grid.innerHTML = '<p class="sub-desc">未能載入本機 QR 函式庫（qrcode.min.js）。請確認與 index.html 一併部署；下方仍可複製文字連結。</p>';
+        }
+
+        ROOM_IDS.forEach(function (rid, idx) {
+          const joinUrl = buildClassroomJoinUrl(rid);
+          const card = document.createElement('div');
+          card.className = 'qr-group-card';
+          card.innerHTML =
+            '<h4>第 ' + (idx + 1) + ' 組</h4>' +
+            '<div class="qr-room-id">房間 ' + rid + '</div>' +
+            '<div class="qr-canvas-host" id="qrHost_' + rid + '" aria-label="第' + (idx + 1) + '組 QR Code"></div>' +
+            '<div class="qr-url-text">' + escapeHtml(joinUrl) + '</div>' +
+            '<button type="button" class="btn-ghost-sm" data-copy-room-link="' + rid + '">📋 複製連結</button>';
+          grid.appendChild(card);
+
+          const host = card.querySelector('#qrHost_' + rid);
+          if (host && typeof QRCode !== 'undefined') {
+            try {
+              host.innerHTML = '';
+              new QRCode(host, {
+                text: joinUrl,
+                width: 148,
+                height: 148,
+                colorDark: '#2a332a',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+              });
+            } catch (err) {
+              host.textContent = 'QR 產生失敗';
+            }
+          } else if (host) {
+            host.textContent = '請用下方連結';
+          }
+        });
+
+        grid.querySelectorAll('[data-copy-room-link]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const rid = btn.getAttribute('data-copy-room-link');
+            copyTextToClipboard(buildClassroomJoinUrl(rid), '已複製第 ' + (ROOM_IDS.indexOf(rid) + 1) + ' 組連結');
+          });
+        });
+      }
+
+      function openQrDashboard() {
+        renderQrDashboard();
+        openModal('modalQrDashboard');
+      }
+
+      function copyTextToClipboard(text, successMsg) {
+        const done = function () {
+          showToast(successMsg || '已複製到剪貼簿', 2200);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {
+            fallbackCopyText(text, done);
+          });
+        } else {
+          fallbackCopyText(text, done);
+        }
+      }
+
+      function fallbackCopyText(text, done) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (typeof done === 'function') done();
+        } catch (e) {
+          showToast('複製失敗，請手動選取連結', 2800);
+        }
+      }
+
+      /* ========================================================================
          19. 全局事件綁定與啟動初始化
          ======================================================================== */
       function bindGlobalEvents() {
         $('btnLeaveRoom').addEventListener('click', function () {
           leaveRoomQuietly();
+          joinedViaRoomQuery = false;
+          setQrDeepLinkBannerVisible(false);
+          setRoomQueryInUrl(null);
           $('lobbyRoleRoom').style.display = 'none';
           $('lobbyRoomPicker').style.display = 'block';
         });
@@ -4919,6 +5205,14 @@
         });
 
         $('btnTeacherSolo').addEventListener('click', startTeacherSoloMode);
+        $('btnOpenQrDashboard').addEventListener('click', openQrDashboard);
+        $('btnOpenQrDashboardTop').addEventListener('click', openQrDashboard);
+        $('btnCopyAllRoomLinks').addEventListener('click', function () {
+          const all = ROOM_IDS.map(function (rid, idx) {
+            return '第' + (idx + 1) + '組（' + rid + '）：' + buildClassroomJoinUrl(rid);
+          }).join('\n');
+          copyTextToClipboard(all, '已複製全部 8 組課堂連結');
+        });
 
         document.querySelectorAll('.map-spot-node').forEach(function (node) {
           node.addEventListener('click', function () {
@@ -5057,6 +5351,7 @@
         bindGlobalEvents();
         updateArchiveCounter();
         initSyncEngine();
+        /* ?room= 深連結改於 setSyncPill(cloud|local) 就緒後套用，確保走正確同步模式 */
       };
     })();
   </script>
