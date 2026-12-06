@@ -4,102 +4,92 @@
     ".write": false,
     "sessions": {
       "$sessionId": {
-        ".read": "auth != null && $sessionId.matches(/^[A-Za-z0-9_-]{6,32}$/)",
+        ".validate": "$sessionId.matches(/^[A-Za-z0-9_-]{6,32}$/)",
         "meta": {
-          ".write": "auth != null && (
-            (
-              !data.exists() &&
-              newData.hasChildren(['createdAt', 'createdBy', 'teacherUid', 'status']) &&
-              newData.child('createdBy').val() === auth.uid &&
-              newData.child('teacherUid').val() === auth.uid &&
-              newData.child('status').val() === 'active'
-            ) || (
-              data.exists() &&
-              data.child('teacherUid').val() === auth.uid &&
-              newData.child('teacherUid').val() === data.child('teacherUid').val()
-            )
-          )",
+          ".read": "auth != null",
+          ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('teacherUid').val() === auth.uid && newData.child('status').val() === 'waiting_for_connections') || (data.exists() && data.child('teacherUid').val() === auth.uid && newData.child('teacherUid').val() === data.child('teacherUid').val() && (newData.child('status').val() === data.child('status').val() || (data.child('status').val() === 'waiting_for_connections' && newData.child('status').val() === 'role_selection') || (data.child('status').val() === 'role_selection' && (newData.child('status').val() === 'ready_to_start' || newData.child('status').val() === 'waiting_for_connections')) || (data.child('status').val() === 'ready_to_start' && (newData.child('status').val() === 'in_progress' || newData.child('status').val() === 'role_selection')) || (data.child('status').val() === 'in_progress' && (newData.child('status').val() === 'paused' || newData.child('status').val() === 'completed')) || (data.child('status').val() === 'paused' && newData.child('status').val() === 'in_progress') || (data.child('status').val() === 'completed' && newData.child('status').val() === 'closed'))))",
           "createdAt": { ".validate": "true" },
-          "createdBy": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+          "createdBy": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 128" },
           "teacherUid": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 128" },
-          "status": { ".validate": "newData.val() === 'active' || newData.val() === 'ended'" },
+          "status": {
+            ".validate": "newData.val() === 'waiting_for_connections' || newData.val() === 'role_selection' || newData.val() === 'ready_to_start' || newData.val() === 'in_progress' || newData.val() === 'paused' || newData.val() === 'completed' || newData.val() === 'closed'"
+          },
           "title": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 80)" },
-          "updatedAt": { ".validate": "true" }
+          "updatedAt": { ".validate": "true" },
+          "statusUpdatedAt": { ".validate": "true" },
+          "excludedRooms": {
+            "$roomId": {
+              ".validate": "$roomId.matches(/^400[1-8]$/) && newData.isBoolean()"
+            }
+          },
+          "$other": { ".validate": "false" }
         },
-        "roomSummaries": {
-          "$roomId": {
-            ".write": "auth != null && root.child('sessions/'+$sessionId+'/meta/status').val() === 'active' && $roomId.matches(/^400[1-8]$/)",
-            ".validate": "newData.hasChildren(['playerCount', 'started', 'phase', 'claimedCount', 'updatedAt'])",
-            "playerCount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12" },
-            "started": { ".validate": "newData.isBoolean()" },
-            "phase": { ".validate": "newData.isString() && newData.val().length <= 24" },
-            "claimedCount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
-            "updatedAt": { ".validate": "true" }
+        "members": {
+          ".read": "auth != null && root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid",
+          "$uid": {
+            ".read": "auth != null && ($uid === auth.uid || root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid)",
+            ".write": "auth != null && (($uid === auth.uid && !data.exists() && newData.child('roomId').val().matches(/^400[1-8]$/) && newData.child('role').val() === 'student' && root.child('sessions/'+$sessionId+'/meta').exists() && root.child('sessions/'+$sessionId+'/meta/status').val() !== 'closed') || (root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['roomId', 'role', 'joinedAt', 'deviceSessionId']) && newData.child('roomId').val().matches(/^400[1-8]$/) && newData.child('role').val() === 'student' && newData.child('deviceSessionId').isString() && newData.child('deviceSessionId').val().length <= 40 && (!data.exists() || newData.child('roomId').val() === data.child('roomId').val() || root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid))",
+            "roomId": { ".validate": "newData.isString() && newData.val().matches(/^400[1-8]$/)" },
+            "role": { ".validate": "newData.val() === 'student'" },
+            "joinedAt": { ".validate": "true" },
+            "deviceSessionId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "$other": { ".validate": "false" }
           }
         },
         "rooms": {
           "$roomId": {
-            ".read": "auth != null && $roomId.matches(/^400[1-8]$/) && root.child('sessions/'+$sessionId+'/meta/status').val() === 'active'",
-            ".write": "auth != null && $roomId.matches(/^400[1-8]$/) && root.child('sessions/'+$sessionId+'/meta/status').val() === 'active'",
+            ".read": "auth != null && (root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid || root.child('sessions/'+$sessionId+'/members/'+auth.uid+'/roomId').val() === $roomId)",
+            ".validate": "$roomId.matches(/^400[1-8]$/)",
             "meta": {
-              ".write": "auth != null && (
-                root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid ||
-                (
-                  !data.exists() ||
-                  (
-                    newData.child('activeStep').val() >= data.child('activeStep').val() &&
-                    (
-                      !data.child('started').val() ||
-                      newData.child('started').val() === true
-                    )
-                  )
-                )
-              )",
+              ".write": "auth != null && (root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid || (root.child('sessions/'+$sessionId+'/members/'+auth.uid+'/roomId').val() === $roomId && root.child('sessions/'+$sessionId+'/meta/status').val() === 'in_progress' && data.exists() && newData.child('activeStep').isNumber() && newData.child('activeStep').val() >= 1 && newData.child('activeStep').val() <= 3))",
               "started": { ".validate": "newData.isBoolean()" },
               "startedAt": { ".validate": "true" },
               "phase": { ".validate": "newData.isString() && newData.val().length <= 24" },
               "selectedStation": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 32)" },
               "activeStep": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3" },
               "completedStation": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 32)" },
-              "revision": { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)" }
+              "revision": { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)" },
+              "$other": { ".validate": "false" }
             },
             "players": {
               "$uid": {
-                ".write": "auth != null && $uid === auth.uid",
-                ".validate": "newData.hasChildren(['lastSeen'])",
+                ".write": "auth != null && ((root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid) || ($uid === auth.uid && root.child('sessions/'+$sessionId+'/members/'+auth.uid+'/roomId').val() === $roomId))",
+                ".validate": "!newData.exists() || newData.hasChildren(['lastSeen'])",
                 "lastSeen": { ".validate": "true" },
-                "joinedAt": { ".validate": "true" }
+                "joinedAt": { ".validate": "true" },
+                "connectionState": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 24)" },
+                "ready": { ".validate": "!newData.exists() || newData.isBoolean()" },
+                "$other": { ".validate": "false" }
               }
             },
             "roles": {
-              ".write": "auth != null",
               "$roleId": {
-                ".validate": "!newData.exists() || (
-                  newData.hasChildren(['ownerId', 'claimedAt']) &&
-                  newData.child('ownerId').isString() &&
-                  newData.child('ownerId').val().length > 0 &&
-                  newData.child('ownerId').val().length < 128
-                )"
+                ".write": "auth != null && (root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid || (root.child('sessions/'+$sessionId+'/members/'+auth.uid+'/roomId').val() === $roomId && (root.child('sessions/'+$sessionId+'/meta/status').val() === 'role_selection' || root.child('sessions/'+$sessionId+'/meta/status').val() === 'ready_to_start') && ((!data.exists() && newData.exists() && newData.child('ownerId').val() === auth.uid) || (data.exists() && data.child('ownerId').val() === auth.uid && (!newData.exists() || newData.child('ownerId').val() === auth.uid)))))",
+                ".validate": "!newData.exists() || ($roleId.matches(/^role[1-4]$/) && newData.hasChildren(['ownerId', 'claimedAt']) && newData.child('ownerId').isString() && newData.child('ownerId').val().length > 0 && newData.child('ownerId').val().length < 128)"
               }
             },
             "fields": {
               "$fieldId": {
-                ".write": "auth != null && (
-                  $fieldId === 'move' || $fieldId === 'obsOverall' || $fieldId === 'obsDetail' ||
-                  $fieldId === 'feeling' || $fieldId === 'feelTemplate' || $fieldId === 'senses'
-                )",
-                ".validate": "newData.hasChildren(['value', 'updatedAt', 'updatedBy', 'revision']) && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && (!data.exists() || (newData.child('updatedBy').val() === auth.uid && newData.child('revision').val() === data.child('revision').val() + 1))",
+                ".write": "auth != null && (root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid || (root.child('sessions/'+$sessionId+'/meta/status').val() === 'in_progress' && root.child('sessions/'+$sessionId+'/members/'+auth.uid+'/roomId').val() === $roomId && (($fieldId === 'move' && root.child('sessions/'+$sessionId+'/rooms/'+$roomId+'/roles/role1/ownerId').val() === auth.uid) || ($fieldId === 'obsOverall' && root.child('sessions/'+$sessionId+'/rooms/'+$roomId+'/roles/role2/ownerId').val() === auth.uid) || ($fieldId === 'obsDetail' && root.child('sessions/'+$sessionId+'/rooms/'+$roomId+'/roles/role3/ownerId').val() === auth.uid) || (($fieldId === 'feeling' || $fieldId === 'feelTemplate') && root.child('sessions/'+$sessionId+'/rooms/'+$roomId+'/roles/role4/ownerId').val() === auth.uid) || ($fieldId === 'senses'))))",
+                ".validate": "newData.hasChildren(['value', 'updatedAt', 'updatedBy', 'revision']) && newData.child('updatedBy').val() === auth.uid && newData.child('revision').isNumber() && newData.child('revision').val() >= 0 && (!data.exists() || newData.child('revision').val() === data.child('revision').val() + 1)",
                 "value": {
-                  ".validate": "($fieldId === 'senses' && (newData.hasChildren() || newData.val() == null)) || (newData.isString() && newData.val().length <= 8000) || ($fieldId === 'senses' && newData.isString() == false)"
+                  ".validate": "($fieldId === 'senses') || (newData.isString() && newData.val().length <= 8000)"
                 },
                 "updatedAt": { ".validate": "true" },
-                "updatedBy": { ".validate": "!newData.exists() || newData.isString()" },
-                "revision": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+                "updatedBy": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+                "revision": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+                "$other": { ".validate": "false" }
               }
             },
-            "updatedAt": { ".validate": "true" }
+            "updatedAt": {
+              ".write": "auth != null && (root.child('sessions/'+$sessionId+'/meta/teacherUid').val() === auth.uid || root.child('sessions/'+$sessionId+'/members/'+auth.uid+'/roomId').val() === $roomId)",
+              ".validate": "true"
+            },
+            "$other": { ".validate": "false" }
           }
-        }
+        },
+        "$other": { ".validate": "false" }
       }
     }
   }

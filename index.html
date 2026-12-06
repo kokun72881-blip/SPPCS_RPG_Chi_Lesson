@@ -719,6 +719,110 @@
 
     .diag-panel.open { display: block; }
 
+    .waiting-room-card {
+      background: var(--card-bg);
+      border: 2.5px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 22px 20px;
+      margin-bottom: 18px;
+    }
+
+    .waiting-room-card h2 {
+      margin: 0 0 8px;
+      font-family: var(--font-serif);
+      color: var(--sage-dark);
+      font-size: 1.45rem;
+    }
+
+    .waiting-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .waiting-stat {
+      background: #f7f4ea;
+      border: 1.5px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .waiting-stat strong {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .teacher-console {
+      display: none;
+      margin-top: 16px;
+      padding: 16px;
+      border: 2.5px solid #c5d4c0;
+      border-radius: 16px;
+      background: #f4faf5;
+    }
+
+    .teacher-console.visible { display: block; }
+
+    .teacher-console h3 {
+      margin: 0 0 8px;
+      font-family: var(--font-serif);
+      color: var(--sage-dark);
+    }
+
+    .teacher-warning {
+      background: #fff6e4;
+      border: 1.5px solid #d4a657;
+      color: #6a4a10;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      margin-bottom: 12px;
+    }
+
+    .teacher-btn-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .teacher-room-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      margin-top: 10px;
+    }
+
+    .teacher-room-table th,
+    .teacher-room-table td {
+      border: 1px solid var(--border-soft);
+      padding: 6px 8px;
+      text-align: left;
+      background: #fffef9;
+    }
+
+    .teacher-room-table th { background: #e8f3ea; }
+
+    .paused-overlay-note {
+      display: none;
+      margin: 10px 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #fcebef;
+      border: 1.5px solid #e2a0aa;
+      color: #7a2d3a;
+      font-weight: 700;
+    }
+
+    .paused-overlay-note.visible { display: block; }
+
+    #viewWaitingRoom { display: none; }
+    #viewWaitingRoom.active { display: block; }
+
+
     /* ==========================================================================
        5. 水彩互動地圖與波波飛行舞台
        ========================================================================== */
@@ -1772,6 +1876,25 @@
   <main class="app-container">
     <div id="reconnectBanner" class="reconnect-banner" role="status" aria-live="polite"></div>
 
+    <div id="pausedOverlayNote" class="paused-overlay-note" role="status">⏸ 老師已暫停活動。文字已保留，請等候繼續。</div>
+
+    <section id="viewWaitingRoom" class="view-section">
+      <div class="waiting-room-card">
+        <h2>📡 連線等候室</h2>
+        <p class="sub-desc" style="margin:0;">已成功連上課堂雲端。請等候老師開放角色認領。此時不能認領角色或開始寫作。</p>
+        <div class="waiting-stats">
+          <div class="waiting-stat"><strong>課堂碼</strong><span id="waitSessionId">-</span></div>
+          <div class="waiting-stat"><strong>組別／房間</strong><span id="waitRoomLabel">-</span></div>
+          <div class="waiting-stat"><strong>雲端連線</strong><span id="waitConnState">-</span></div>
+          <div class="waiting-stat"><strong>本組在線</strong><span id="waitPlayerCount">-</span></div>
+          <div class="waiting-stat"><strong>我的狀態</strong><span id="waitSelfState">檢查中⋯⋯</span></div>
+          <div class="waiting-stat"><strong>課堂階段</strong><span id="waitSessionStatus">-</span></div>
+        </div>
+        <p id="waitHint" style="margin:0; color:var(--teal-main); font-weight:800;">⏳ 等待老師指示⋯⋯</p>
+      </div>
+    </section>
+
+
     <!-- ==================== 視圖 1：組隊大廳（選房 & 認領 1–4 號角色） ==================== -->
     <section id="viewLobby" class="view-section active">
       <div class="hero-banner">
@@ -1845,13 +1968,50 @@
       <!-- 獨立老師單機試玩／QR 課堂分組入口 -->
       <div class="teacher-solo-bar">
         <div style="font-size:0.92rem; color:var(--ink-muted);">
-          <strong>👩‍🏫 老師課堂工具：</strong>可產生 8 組 QR 讓學生掃碼直達角色認領；或以單機試玩免等 3 人組隊。
+          <strong>👩‍🏫 老師課堂工具：</strong>建立 Session → 學生掃碼進入等候室 → 老師開放認領 → 全班開始。亦可單機試玩。
         </div>
         <div class="teacher-tools-row">
           <button type="button" class="btn-primary" style="min-height:44px; padding:8px 16px;" id="btnCreateSession">🎓 建立課堂 Session</button>
           <button type="button" class="btn-primary" style="min-height:44px; padding:8px 16px;" id="btnOpenQrDashboard">📱 QR 課堂分組</button>
           <button type="button" class="btn-secondary" style="min-height:44px; padding:8px 16px;" id="btnTeacherSolo">🧪 老師單機試玩（免等3人）</button>
         </div>
+      </div>
+
+      <div id="teacherConsole" class="teacher-console" aria-label="教師課堂控制台">
+        <h3>🎛️ 教師課堂控制台</h3>
+        <div class="teacher-warning">⚠️ 請勿清除本機網站資料，否則可能失去本課堂管理權（目前以建立 Session 的 Anonymous UID 識別老師，非正式生產級教師登入）。</div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+          <span class="session-chip">課堂碼 <strong id="teacherSessionCode">-</strong></span>
+          <span class="session-chip">狀態 <strong id="teacherSessionStatus">-</strong></span>
+          <span class="session-chip">全班在線 <strong id="teacherOnlineTotal">0</strong></span>
+          <span class="session-chip">參與房間 <strong id="teacherParticipatingCount">0</strong></span>
+        </div>
+        <div class="teacher-btn-grid">
+          <button type="button" class="btn-primary" data-teacher-action="role_selection">開放角色認領</button>
+          <button type="button" class="btn-secondary" data-teacher-action="waiting_for_connections">返回連線等候</button>
+          <button type="button" class="btn-primary" data-teacher-action="ready_to_start">標記準備開始</button>
+          <button type="button" class="btn-orange" data-teacher-action="in_progress">全班開始活動</button>
+          <button type="button" class="btn-secondary" data-teacher-action="paused">暫停活動</button>
+          <button type="button" class="btn-primary" data-teacher-action="resume_in_progress">繼續活動</button>
+          <button type="button" class="btn-secondary" data-teacher-action="completed">完成課堂</button>
+          <button type="button" class="btn-secondary" data-teacher-action="closed">關閉課堂</button>
+        </div>
+        <div id="teacherStartSummary" class="sub-desc" style="margin:8px 0;"></div>
+        <table class="teacher-room-table" id="teacherRoomTable">
+          <thead>
+            <tr>
+              <th>房間</th>
+              <th>參與</th>
+              <th>在線</th>
+              <th>角色</th>
+              <th>階段</th>
+              <th>步驟</th>
+              <th>最後活動</th>
+              <th>警告</th>
+            </tr>
+          </thead>
+          <tbody id="teacherRoomTableBody"></tbody>
+        </table>
       </div>
     </section>
 
@@ -2193,7 +2353,7 @@
       </div>
       <p class="sub-desc" style="margin-bottom:14px;">
         學生用 iPad 相機掃描對應組別的 QR Code，會自動開啟
-        <code>?session=課堂碼&amp;room=4001</code>～<code>room=4008</code> 連結、加入該 Session 房間並直接進入角色認領畫面（跳過選房）。
+        <code>?mode=student&amp;session=課堂碼&amp;room=4001</code>～<code>4008</code> 連結；學生先進入連線等候室，待老師開放後才認領角色。
         不同課堂 Session 資料完全隔離。QR 於瀏覽器本機產生，無需後端。
       </p>
       <div id="qrDashboardGrid" class="qr-dashboard-grid"></div>
@@ -2257,19 +2417,29 @@
       const CHANNEL_NAME = 'hk_park_rpg_sync';
 
       /**
-       * Firebase Web App config（請在 Firebase Console → Project settings → Your apps 複製填入）
-       * 必填：apiKey / authDomain / databaseURL / projectId / appId
+       * Firebase Web App config（專案 sppcs-e099d）
        * Anonymous Authentication 必須啟用，課堂才能取得穩定 uid。
+       * 若 Console 顯示 Database 在其他區域，請改成實際 databaseURL。
        */
       const FIREBASE_WEB_CONFIG = {
-        apiKey: 'YOUR_API_KEY',
-        authDomain: 'sppcs-cd51e.firebaseapp.com',
-        databaseURL: 'https://sppcs-cd51e-default-rtdb.firebaseio.com',
-        projectId: 'sppcs-cd51e',
-        storageBucket: 'sppcs-cd51e.appspot.com',
-        messagingSenderId: 'YOUR_SENDER_ID',
-        appId: 'YOUR_APP_ID'
+        apiKey: 'AIzaSyD8vVt-B9KKmC82Iv7kH1Kztl-tSf-rQok',
+        authDomain: 'sppcs-e099d.firebaseapp.com',
+        databaseURL: 'https://sppcs-e099d-default-rtdb.firebaseio.com',
+        projectId: 'sppcs-e099d',
+        storageBucket: 'sppcs-e099d.firebasestorage.app',
+        messagingSenderId: '676523186575',
+        appId: '1:676523186575:web:08791ab37f47af1da7d3fa',
+        measurementId: 'G-8C38CJEJC9'
       };
+
+      function firebaseConfigLooksPlaceholder() {
+        const cfg = FIREBASE_WEB_CONFIG || {};
+        const bad = function (v) {
+          const s = String(v || '');
+          return !s || /^YOUR_/i.test(s) || s.indexOf('YOUR_') === 0;
+        };
+        return bad(cfg.apiKey) || bad(cfg.appId) || bad(cfg.messagingSenderId);
+      }
 
       function getGroupDisplayTitle(roomId) {
         if (roomId === 'SOLO') return '老師試玩組';
@@ -2301,9 +2471,47 @@
         url.searchParams.forEach(function (_v, k) { keys.push(k); });
         keys.forEach(function (k) { url.searchParams.delete(k); });
         const sid = currentSessionId || getSessionIdFromUrl() || loadStoredSessionId();
+        url.searchParams.set('mode', 'student');
         if (sid) url.searchParams.set('session', String(sid));
         url.searchParams.set('room', String(roomId));
         return url.toString();
+      }
+
+      function getUrlMode() {
+        try {
+          return String(new URLSearchParams(window.location.search).get('mode') || '').trim().toLowerCase();
+        } catch (e) { return ''; }
+      }
+
+      function ss() {
+        return (window.HKParkCloud && HKParkCloud.SESSION_STATES) ? HKParkCloud.SESSION_STATES : {
+          WAITING: 'waiting_for_connections',
+          ROLE_SELECTION: 'role_selection',
+          READY: 'ready_to_start',
+          IN_PROGRESS: 'in_progress',
+          PAUSED: 'paused',
+          COMPLETED: 'completed',
+          CLOSED: 'closed'
+        };
+      }
+
+      function sessionAllowsClaims() {
+        return window.HKParkCloud ? HKParkCloud.canClaimRoles(currentSessionStatus) : false;
+      }
+
+      function sessionAllowsFieldWrites() {
+        if (isSoloMode) return true;
+        return window.HKParkCloud ? HKParkCloud.canWriteFields(currentSessionStatus) : false;
+      }
+
+      function sessionStudentOpsBlocked() {
+        if (isSoloMode) return false;
+        if (cloudWritesBlocked()) return true;
+        if (!currentSessionStatus) return true;
+        return currentSessionStatus === ss().WAITING ||
+          currentSessionStatus === ss().PAUSED ||
+          currentSessionStatus === ss().COMPLETED ||
+          currentSessionStatus === ss().CLOSED;
       }
 
       function setRoomQueryInUrl(roomId) {
@@ -2316,7 +2524,7 @@
         banner.classList.toggle('visible', Boolean(visible));
       }
 
-      /** 學生開啟 ?session=&room=：自動加入並顯示角色認領（跳過選房） */
+      /** 學生開啟 ?session=&room=：自動加入並進入等候室（跳過選房） */
       function applyClassroomRoomDeepLink() {
         const roomId = getRoomIdFromUrl();
         const sessionId = getSessionIdFromUrl();
@@ -2335,6 +2543,18 @@
         }
         joinRoom(roomId, { fromDeepLink: true });
         return true;
+      }
+
+      function applyClassroomRoomDeepLinkOnce() {
+        if (roomDeepLinkApplied) return false;
+        roomDeepLinkApplied = true;
+        try {
+          return applyClassroomRoomDeepLink();
+        } catch (err) {
+          roomDeepLinkApplied = false;
+          syncLog('deep link apply failed', (err && err.message) || err);
+          return false;
+        }
       }
 
       const ROLES = [
@@ -2921,6 +3141,8 @@
          ======================================================================== */
       let roomDeepLinkApplied = false;
       let currentSessionId = null;
+      let currentSessionStatus = null;
+      let currentSessionMeta = null;
       let teacherUidForSession = null;
       let authUid = null;
       let connectionState = 'connecting';
@@ -2928,8 +3150,18 @@
       let connectedCallback = null;
       let summaryRef = null;
       let summaryCallback = null;
+      let sessionMetaRef = null;
+      let sessionMetaCallback = null;
       let roomValueCallback = null;
       let presenceOnDisconnect = null;
+      let myMembership = null;
+      let firstRoomSnapshotReceived = false;
+      let deviceSessionId = (window.HKParkCloud && HKParkCloud.makeDeviceSessionId)
+        ? HKParkCloud.makeDeviceSessionId()
+        : ('ds_' + Math.random().toString(16).slice(2, 10));
+      let teacherLiteListeners = {}; /* rid -> { playersRef, rolesRef, metaRef, cbs } */
+      let teacherLiteCache = {}; /* rid -> { players, roles, meta, updatedAt } */
+      let excludedRoomsLocal = {};
       let diagnostics = {
         activeListeners: 0,
         pendingWrites: 0,
@@ -3033,10 +3265,18 @@
           flushCloudReadyCallbacks();
         }
         if (currentSessionId && currentRoomId && !isSoloMode) {
-          remountActiveRoomListener('reconnect');
-          flushPendingFieldWrites('reconnect');
-        } else if (currentSessionId && !isSoloMode) {
-          attachSummaryListener(currentSessionId);
+          ensureMembership(currentSessionId, currentRoomId).then(function () {
+            return establishPresence(currentSessionId, currentRoomId);
+          }).then(function () {
+            remountActiveRoomListener('reconnect');
+            if (sessionAllowsFieldWrites()) flushPendingFieldWrites('reconnect');
+            updateWaitingRoomUi();
+          }).catch(function (err) {
+            diagnostics.lastErrorCode = (err && err.code) || 'reconnect-join-fail';
+            showToast('重新連線後恢復房間失敗，請舉手通知老師。', 4500);
+          });
+        } else if (currentSessionId && !isSoloMode && isTeacher()) {
+          attachTeacherLiteListeners(currentSessionId);
         }
       }
 
@@ -3057,8 +3297,11 @@
         el.textContent = [
           'Firebase: ' + connectionState,
           'sessionId: ' + (currentSessionId || '-'),
+          'session status: ' + (currentSessionStatus || '-'),
           'roomId: ' + (currentRoomId || '-'),
           'uid: …' + (window.HKParkCloud ? HKParkCloud.shortUid(authUid) : String(authUid || '').slice(-6)),
+          'membership: ' + (myMembership && myMembership.roomId ? myMembership.roomId : '-'),
+          'presence: ' + (firstRoomSnapshotReceived ? 'snapshot-ok' : 'pending'),
           'listeners: ' + diagnostics.activeListeners,
           'pending writes: ' + diagnostics.pendingWrites,
           'last write: ' + (diagnostics.lastSuccessfulWriteAt ? new Date(diagnostics.lastSuccessfulWriteAt).toLocaleTimeString() : '-'),
@@ -3106,21 +3349,10 @@
       }
 
       function attachSummaryListener(sessionId) {
-        if (!firebaseDb || !sessionId) return;
+        /* roomSummaries 已停用學生寫入；教師改用 attachTeacherLiteListeners */
         detachSummaryListener();
-        summaryRef = sessionRootRef(sessionId).child('roomSummaries');
-        summaryCallback = function (snap) {
-          const val = snap.val() || {};
-          allRoomsSummary = {};
-          ROOM_IDS.forEach(function (rid) {
-            const s = val[rid] || {};
-            allRoomsSummary[rid] = summaryToLobbyShape(rid, s);
-          });
-          renderLobbyRoomsGrid();
-        };
-        summaryRef.on('value', summaryCallback);
-        diagnostics.activeListeners += 1;
-        syncLog('listener attach summaries', sessionId);
+        syncLog('summary listener skipped', sessionId || '-');
+        if (isTeacher() && sessionId) attachTeacherLiteListeners(sessionId);
       }
 
       function summaryToLobbyShape(roomId, s) {
@@ -3157,22 +3389,8 @@
       }
 
       function publishRoomSummary(sessionId, roomId, roomData) {
-        if (!firebaseDb || !sessionId || !roomId || isSoloMode) return;
-        const playerCount = getActivePlayerIds(roomData).length;
-        const claimedCount = ROLES.filter(function (r) {
-          return roomData.roles && roomData.roles[r.id] && roomData.roles[r.id].ownerId;
-        }).length;
-        const payload = {
-          playerCount: playerCount,
-          started: Boolean(roomData.meta && roomData.meta.started),
-          phase: (roomData.meta && roomData.meta.phase) || 'lobby',
-          claimedCount: claimedCount,
-          updatedAt: serverTimestamp()
-        };
-        summaryPathRef(sessionId, roomId).update(payload).catch(function (err) {
-          diagnostics.lastErrorCode = (err && err.code) || 'summary-write-fail';
-          syncLog('write failure summary', diagnostics.lastErrorCode);
-        });
+        /* 學生端禁止寫 roomSummaries（避免 40 機互蓋）。教師改聽輕量 players/roles/meta。 */
+        syncLog('summary write skipped (teacher-lite listeners)', roomId || '-');
       }
 
       function establishPresence(sessionId, roomId) {
@@ -3183,7 +3401,9 @@
         return presenceOnDisconnect.remove().then(function () {
           return pref.set({
             lastSeen: serverTimestamp(),
-            joinedAt: serverTimestamp()
+            joinedAt: serverTimestamp(),
+            connectionState: 'online',
+            ready: true
           });
         }).then(function () {
           syncLog('presence established', roomId, HKParkCloud.shortUid(authUid));
@@ -3203,9 +3423,18 @@
         const rid = currentRoomId;
         roomValueCallback = function (snap) {
           const data = normalizeRoomData(rid, snap.val());
+          firstRoomSnapshotReceived = true;
           autoRestoreClaimedRolesIfNeeded(data);
           handleRoomSnapshot(data);
-          publishRoomSummary(sid, rid, data);
+          updateWaitingRoomUi();
+          if (currentSessionStatus === ss().WAITING) {
+            showWaitingRoom();
+          } else if (currentSessionStatus === ss().ROLE_SELECTION || currentSessionStatus === ss().READY) {
+            switchView('lobby');
+            if ($('lobbyRoomPicker')) $('lobbyRoomPicker').style.display = 'none';
+            if ($('lobbyRoleRoom')) $('lobbyRoleRoom').style.display = 'block';
+            renderLobbyRoomDetails();
+          }
         };
         activeRoomRef.on('value', roomValueCallback);
         diagnostics.activeListeners += 1;
@@ -3279,6 +3508,14 @@
         if (typeof firebase === 'undefined' || !firebase.initializeApp) {
           setConnectionState('fatal-error', 'firebase-sdk-missing');
           showToast('無法載入 Firebase，請檢查網絡後重新整理。多人模式不可使用本機房間。', 5000);
+          return;
+        }
+
+        if (firebaseConfigLooksPlaceholder()) {
+          diagnostics.lastErrorCode = 'auth/api-key-not-valid';
+          setConnectionState('fatal-error', 'firebase-config-placeholder');
+          syncLog('auth failure', 'placeholder FIREBASE_WEB_CONFIG — fill apiKey/appId from Console');
+          showToast('尚未填入 Firebase Web config（仍是 YOUR_API_KEY）。請到 Firebase Console → Project settings → Your apps 複製 apiKey／appId／messagingSenderId 到 index.html，並啟用 Anonymous Authentication。', 9000);
           return;
         }
 
@@ -3375,8 +3612,12 @@
           const url = new URL(window.location.href);
           if (sessionId) url.searchParams.set('session', sessionId);
           else url.searchParams.delete('session');
-          if (roomId) url.searchParams.set('room', roomId);
-          else url.searchParams.delete('room');
+          if (roomId) {
+            url.searchParams.set('room', roomId);
+            if (!url.searchParams.get('mode')) url.searchParams.set('mode', 'student');
+          } else {
+            url.searchParams.delete('room');
+          }
           window.history.replaceState({}, '', url.toString());
         } catch (e) {}
       }
@@ -3385,25 +3626,390 @@
         return Boolean(authUid && teacherUidForSession && authUid === teacherUidForSession);
       }
 
+      function detachSessionMetaListener() {
+        if (sessionMetaRef && sessionMetaCallback) {
+          try {
+            sessionMetaRef.off('value', sessionMetaCallback);
+            diagnostics.activeListeners = Math.max(0, diagnostics.activeListeners - 1);
+            syncLog('listener detach session meta');
+          } catch (e) {}
+        }
+        sessionMetaRef = null;
+        sessionMetaCallback = null;
+      }
+
+      function attachSessionMetaListener(sessionId) {
+        if (!firebaseDb || !sessionId) return;
+        detachSessionMetaListener();
+        sessionMetaRef = sessionRootRef(sessionId).child('meta');
+        sessionMetaCallback = function (snap) {
+          const meta = snap.val();
+          if (!meta) {
+            showToast('課堂 Session 已不存在或無法讀取。', 4200);
+            return;
+          }
+          currentSessionMeta = meta;
+          teacherUidForSession = meta.teacherUid || null;
+          const prev = currentSessionStatus;
+          currentSessionStatus = meta.status || null;
+          excludedRoomsLocal = (meta.excludedRooms && typeof meta.excludedRooms === 'object') ? meta.excludedRooms : {};
+          syncLog('session status', prev, '->', currentSessionStatus);
+          if (isTeacher() && Object.keys(teacherLiteListeners).length === 0) {
+            attachTeacherLiteListeners(currentSessionId);
+          }
+          updateTeacherUi();
+          updateWaitingRoomUi();
+          applySessionStatusToViews(prev, currentSessionStatus);
+          if (isTeacher()) refreshTeacherConsole();
+          updateSyncChrome();
+          document.body.classList.toggle('session-paused', currentSessionStatus === ss().PAUSED);
+          const note = $('pausedOverlayNote');
+          if (note) note.classList.toggle('visible', currentSessionStatus === ss().PAUSED && !isSoloMode);
+          // paused: mark textareas readonly via sync
+          if (activeView === 'writing') syncStepDataToDOM();
+        };
+        sessionMetaRef.on('value', sessionMetaCallback);
+        diagnostics.activeListeners += 1;
+        syncLog('listener attach session meta', sessionId);
+      }
+
+      function applySessionStatusToViews(prev, status) {
+        if (isSoloMode || !status) return;
+        if (status === ss().WAITING) {
+          if (myMembership && myMembership.roomId) showWaitingRoom();
+        } else if (status === ss().ROLE_SELECTION || status === ss().READY) {
+          if (myMembership && myMembership.roomId) {
+            switchView('lobby');
+            $('lobbyRoomPicker').style.display = 'none';
+            $('lobbyRoleRoom').style.display = 'block';
+            if (currentRoomData) renderLobbyRoomDetails();
+            if (prev === ss().WAITING || prev === null) {
+              showToast('老師已開放角色認領，請選擇 1–4 號角色！', 3600);
+            }
+          }
+        } else if (status === ss().IN_PROGRESS) {
+          if (myMembership && myMembership.roomId && currentRoomData) {
+            // ensure room started for eligible rooms
+            const claimed = ROLES.filter(function (r) {
+              return currentRoomData.roles && currentRoomData.roles[r.id] && currentRoomData.roles[r.id].ownerId;
+            }).length;
+            if (claimed < 4) {
+              showToast('本房尚未完成角色認領，請通知老師處理。', 4500);
+              switchView('lobby');
+              $('lobbyRoomPicker').style.display = 'none';
+              $('lobbyRoleRoom').style.display = 'block';
+              renderLobbyRoomDetails();
+              return;
+            }
+            userManuallyInLobby = false;
+            if (!currentRoomData.meta.started) {
+              // wait for room meta; teacher start may set via room launch or students use map when started
+            }
+            handleRoomSnapshot(currentRoomData);
+          }
+        } else if (status === ss().CLOSED) {
+          showToast('課堂已關閉，不能再寫入。', 4000);
+        }
+      }
+
+      function showWaitingRoom() {
+        switchView('waiting');
+        updateWaitingRoomUi();
+      }
+
+      // extend switchView map via monkey patch later — add waiting case by replacing switchView
+
+      function updateWaitingRoomUi() {
+        if (!$('waitSessionId')) return;
+        $('waitSessionId').textContent = currentSessionId || '-';
+        $('waitRoomLabel').textContent = currentRoomId ? getGroupDisplayTitle(currentRoomId) : '-';
+        $('waitConnState').textContent = connectionState;
+        $('waitSessionStatus').textContent = (window.HKParkCloud && HKParkCloud.sessionStatusLabel)
+          ? HKParkCloud.sessionStatusLabel(currentSessionStatus)
+          : (currentSessionStatus || '-');
+        const count = currentRoomData ? getActivePlayerIds(currentRoomData).length : 0;
+        $('waitPlayerCount').textContent = String(count);
+        const selfOk = Boolean(authUid && myMembership && firstRoomSnapshotReceived && connectionState === 'online');
+        $('waitSelfState').textContent = selfOk ? '✅ 已連線' : '⏳ 連線確認中';
+        const hint = $('waitHint');
+        if (connectionState === 'reconnecting' || connectionState === 'offline-readonly') {
+          hint.textContent = '🔄 正在重新連線課堂伺服器⋯⋯';
+        } else if (currentSessionStatus === ss().WAITING) {
+          hint.textContent = '⏳ 等待老師開放角色認領⋯⋯';
+        } else {
+          hint.textContent = '📡 已連上課堂，請依老師指示操作。';
+        }
+      }
+
+      function ensureMembership(sessionId, roomId) {
+        if (!firebaseDb || !authUid) return Promise.reject(new Error('no-auth'));
+        const mref = sessionRootRef(sessionId).child('members/' + authUid);
+        return mref.once('value').then(function (snap) {
+          const existing = snap.val();
+          if (existing) {
+            if (existing.roomId !== roomId) {
+              throw new Error('already-in-other-room');
+            }
+            myMembership = existing;
+            syncLog('membership existing', roomId);
+            return existing;
+          }
+          const payload = {
+            roomId: roomId,
+            role: 'student',
+            joinedAt: serverTimestamp(),
+            deviceSessionId: deviceSessionId
+          };
+          return mref.set(payload).then(function () {
+            myMembership = payload;
+            syncLog('membership created', roomId);
+            return payload;
+          });
+        });
+      }
+
       function adoptSession(sessionId, opts) {
         opts = opts || {};
+        if (window.HKParkCloud && !HKParkCloud.isValidSessionId(sessionId)) {
+          showToast('課堂碼格式無效。', 3000);
+          return;
+        }
         currentSessionId = sessionId;
         storeSessionId(sessionId);
         setSessionRoomQueryInUrl(sessionId, getRoomIdFromUrl());
         syncLog('adopt session', sessionId, opts);
-        sessionRootRef(sessionId).child('meta').once('value').then(function (snap) {
-          const meta = snap.val();
-          if (!meta) {
-            showToast('找不到此課堂碼，請請老師重新建立 Session。', 4200);
+        attachSessionMetaListener(sessionId);
+        if (isTeacher() || opts.created) {
+          attachTeacherLiteListeners(sessionId);
+        }
+        updateTeacherUi();
+        updateSyncChrome();
+      }
+
+      function detachTeacherLiteListeners() {
+        Object.keys(teacherLiteListeners).forEach(function (rid) {
+          const pack = teacherLiteListeners[rid];
+          if (!pack) return;
+          try {
+            if (pack.playersRef && pack.playersCb) pack.playersRef.off('value', pack.playersCb);
+            if (pack.rolesRef && pack.rolesCb) pack.rolesRef.off('value', pack.rolesCb);
+            if (pack.metaRef && pack.metaCb) pack.metaRef.off('value', pack.metaCb);
+            diagnostics.activeListeners = Math.max(0, diagnostics.activeListeners - 3);
+          } catch (e) {}
+        });
+        teacherLiteListeners = {};
+        syncLog('listener detach teacher-lite all');
+      }
+
+      function attachTeacherLiteListeners(sessionId) {
+        if (!firebaseDb || !sessionId || !isTeacher()) return;
+        detachTeacherLiteListeners();
+        ROOM_IDS.forEach(function (rid) {
+          const base = roomRef(sessionId, rid);
+          const pack = { playersRef: base.child('players'), rolesRef: base.child('roles'), metaRef: base.child('meta') };
+          pack.playersCb = function (snap) {
+            teacherLiteCache[rid] = teacherLiteCache[rid] || {};
+            teacherLiteCache[rid].players = snap.val() || {};
+            teacherLiteCache[rid].updatedAt = Date.now();
+            refreshTeacherConsole();
+          };
+          pack.rolesCb = function (snap) {
+            teacherLiteCache[rid] = teacherLiteCache[rid] || {};
+            teacherLiteCache[rid].roles = snap.val() || {};
+            teacherLiteCache[rid].updatedAt = Date.now();
+            refreshTeacherConsole();
+          };
+          pack.metaCb = function (snap) {
+            teacherLiteCache[rid] = teacherLiteCache[rid] || {};
+            teacherLiteCache[rid].meta = snap.val() || {};
+            teacherLiteCache[rid].updatedAt = Date.now();
+            refreshTeacherConsole();
+          };
+          pack.playersRef.on('value', pack.playersCb);
+          pack.rolesRef.on('value', pack.rolesCb);
+          pack.metaRef.on('value', pack.metaCb);
+          diagnostics.activeListeners += 3;
+          teacherLiteListeners[rid] = pack;
+        });
+        syncLog('listener attach teacher-lite', sessionId);
+      }
+
+      function isRoomParticipating(rid) {
+        if (excludedRoomsLocal && excludedRoomsLocal[rid]) return false;
+        const cache = teacherLiteCache[rid] || {};
+        const players = cache.players || {};
+        const n = Object.keys(players).length;
+        return n > 0;
+      }
+
+      let teacherConsoleRefreshTimer = null;
+      function refreshTeacherConsole() {
+        if (teacherConsoleRefreshTimer) return;
+        teacherConsoleRefreshTimer = setTimeout(function () {
+          teacherConsoleRefreshTimer = null;
+          refreshTeacherConsoleNow();
+        }, 250);
+      }
+      function refreshTeacherConsoleNow() {
+        const consoleEl = $('teacherConsole');
+        if (!consoleEl) return;
+        consoleEl.classList.toggle('visible', isTeacher() && !!currentSessionId && !isSoloMode);
+        if (!isTeacher()) return;
+        if ($('teacherSessionCode')) $('teacherSessionCode').textContent = currentSessionId || '-';
+        if ($('teacherSessionStatus')) {
+          $('teacherSessionStatus').textContent = (HKParkCloud && HKParkCloud.sessionStatusLabel)
+            ? HKParkCloud.sessionStatusLabel(currentSessionStatus) : (currentSessionStatus || '-');
+        }
+        let onlineTotal = 0;
+        let participating = 0;
+        const body = $('teacherRoomTableBody');
+        if (!body) return;
+        let rows = '';
+        const now = Date.now();
+        ROOM_IDS.forEach(function (rid, idx) {
+          const cache = teacherLiteCache[rid] || {};
+          const players = cache.players || {};
+          const roles = cache.roles || {};
+          const meta = cache.meta || {};
+          const pcount = Object.keys(players).length;
+          onlineTotal += pcount;
+          const part = isRoomParticipating(rid);
+          if (part) participating += 1;
+          const claimed = ROLES.filter(function (r) { return roles[r.id] && roles[r.id].ownerId; }).length;
+          const warn = part && claimed < 4 ? '角色未滿' : (part ? '' : '未參與');
+          const last = cache.updatedAt ? new Date(cache.updatedAt).toLocaleTimeString() : '-';
+          rows += '<tr>' +
+            '<td>第' + (idx + 1) + '組（' + rid + '）</td>' +
+            '<td><label><input type="checkbox" data-exclude-room="' + rid + '" ' + (excludedRoomsLocal[rid] ? '' : 'checked') + '> 參與</label></td>' +
+            '<td>' + pcount + '</td>' +
+            '<td>' + claimed + '/4</td>' +
+            '<td>' + (meta.phase || '-') + '</td>' +
+            '<td>' + (meta.activeStep || '-') + '</td>' +
+            '<td>' + last + '</td>' +
+            '<td>' + warn + '</td>' +
+            '</tr>';
+        });
+        body.innerHTML = rows;
+        if ($('teacherOnlineTotal')) $('teacherOnlineTotal').textContent = String(onlineTotal);
+        if ($('teacherParticipatingCount')) $('teacherParticipatingCount').textContent = String(participating);
+        body.querySelectorAll('[data-exclude-room]').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            const rid = cb.getAttribute('data-exclude-room');
+            excludedRoomsLocal[rid] = !cb.checked;
+            // persist excluded map via teacher meta transaction merge
+            teacherUpdateExcludedRooms();
+          });
+        });
+        const summary = $('teacherStartSummary');
+        if (summary) {
+          const incomplete = ROOM_IDS.filter(function (rid) {
+            if (!isRoomParticipating(rid)) return false;
+            const roles = (teacherLiteCache[rid] || {}).roles || {};
+            const claimed = ROLES.filter(function (r) { return roles[r.id] && roles[r.id].ownerId; }).length;
+            return claimed < 4;
+          });
+          summary.textContent = incomplete.length
+            ? ('尚未完成角色認領的參與房間：' + incomplete.join('、'))
+            : '所有參與中房間已完成 4/4 角色認領。';
+        }
+      }
+
+      function teacherUpdateExcludedRooms() {
+        if (!isTeacher() || !currentSessionId) return;
+        sessionRootRef(currentSessionId).child('meta/excludedRooms').set(excludedRoomsLocal).catch(function (err) {
+          diagnostics.lastErrorCode = (err && err.code) || 'exclude-fail';
+          showToast('更新參與房間失敗：' + diagnostics.lastErrorCode, 3200);
+        });
+      }
+
+      function teacherTransitionTo(nextStatus, opts) {
+        opts = opts || {};
+        if (!isTeacher()) {
+          showToast('只有本課堂老師可以執行此操作。', 3200);
+          return;
+        }
+        if (isActionLocked('sessionStatus')) return;
+        if (cloudWritesBlocked()) {
+          showToast('雲端未就緒，無法切換課堂狀態。', 3000);
+          return;
+        }
+        let target = nextStatus;
+        if (nextStatus === 'resume_in_progress') target = ss().IN_PROGRESS;
+        if (window.HKParkCloud && !HKParkCloud.canTransitionSession(currentSessionStatus, target)) {
+          showToast('不合法的狀態轉換：' + currentSessionStatus + ' → ' + target, 4200);
+          return;
+        }
+        if (target === ss().READY) {
+          const incomplete = ROOM_IDS.filter(function (rid) {
+            if (!isRoomParticipating(rid)) return false;
+            const roles = (teacherLiteCache[rid] || {}).roles || {};
+            return ROLES.filter(function (r) { return roles[r.id] && roles[r.id].ownerId; }).length < 4;
+          });
+          if (incomplete.length) {
+            showToast('尚有參與房間未完成角色認領：' + incomplete.join('、'), 4500);
             return;
           }
-          teacherUidForSession = meta.teacherUid || null;
-          updateTeacherUi();
-          if (!currentRoomId) attachSummaryListener(sessionId);
-          updateSyncChrome();
+        }
+        if (target === ss().IN_PROGRESS) {
+          const incomplete = ROOM_IDS.filter(function (rid) {
+            if (!isRoomParticipating(rid)) return false;
+            const roles = (teacherLiteCache[rid] || {}).roles || {};
+            return ROLES.filter(function (r) { return roles[r.id] && roles[r.id].ownerId; }).length < 4;
+          });
+          if (incomplete.length && !opts.force) {
+            showCustomConfirm(
+              '強制開始？',
+              '以下參與房間尚未 4/4 角色：' + incomplete.join('、') + '。強制開始後，這些房間會停留在提示頁，不能進入遊戲。確定？',
+              function () { teacherTransitionTo(ss().IN_PROGRESS, { force: true }); }
+            );
+            return;
+          }
+          if (incomplete.length && opts.force) {
+            syncLog('teacher force start incomplete', incomplete.join(','));
+            showToast('已強制開始：未完成角色的房間將不能進入遊戲。', 4200);
+          }
+        }
+        setActionLock('sessionStatus', true);
+        const metaRef = sessionRootRef(currentSessionId).child('meta');
+        syncLog('transaction start session status', currentSessionStatus, '->', target);
+        metaRef.transaction(function (meta) {
+          if (!meta) return;
+          if (meta.teacherUid !== authUid) return;
+          if (window.HKParkCloud && !HKParkCloud.canTransitionSession(meta.status, target)) return;
+          meta.status = target;
+          meta.statusUpdatedAt = serverTimestamp();
+          meta.updatedAt = serverTimestamp();
+          return meta;
+        }).then(function (result) {
+          setActionLock('sessionStatus', false);
+          if (!result.committed) {
+            showToast('課堂狀態更新失敗（可能狀態已變更）。', 3600);
+            syncLog('transaction abort session status');
+            return;
+          }
+          syncLog('transaction success session status', target);
+          showToast('課堂狀態已更新為：' + (HKParkCloud.sessionStatusLabel(target) || target), 3200);
+          if (target === ss().IN_PROGRESS) {
+            // mark participating complete rooms as started
+            ROOM_IDS.forEach(function (rid) {
+              if (!isRoomParticipating(rid)) return;
+              const roles = (teacherLiteCache[rid] || {}).roles || {};
+              const claimed = ROLES.filter(function (r) { return roles[r.id] && roles[r.id].ownerId; }).length;
+              if (claimed < 4) return;
+              roomRef(currentSessionId, rid).child('meta').transaction(function (m) {
+                m = m || {};
+                m.started = true;
+                m.startedAt = serverTimestamp();
+                if (!m.phase || m.phase === 'lobby') m.phase = 'map';
+                m.revision = (Number(m.revision) || 0) + 1;
+                return m;
+              }).catch(function () {});
+            });
+          }
         }).catch(function (err) {
-          diagnostics.lastErrorCode = (err && err.code) || 'session-meta-fail';
-          showToast('讀取課堂資料失敗：' + diagnostics.lastErrorCode, 4000);
+          setActionLock('sessionStatus', false);
+          diagnostics.lastErrorCode = (err && err.code) || 'status-tx-fail';
+          showToast('狀態轉換失敗：' + diagnostics.lastErrorCode, 4000);
         });
       }
 
@@ -3412,6 +4018,7 @@
         if (resetBtn) resetBtn.style.display = isTeacher() ? '' : 'none';
         const createBtn = $('btnCreateSession');
         if (createBtn) createBtn.textContent = currentSessionId ? ('✅ 課堂碼 ' + currentSessionId) : '🎓 建立課堂 Session';
+        refreshTeacherConsole();
       }
 
       function createTeacherSession() {
@@ -3424,36 +4031,48 @@
         whenCloudReady(function () {
           ensureAnonymousAuth().then(function () {
             const sid = (window.HKParkCloud ? HKParkCloud.makeSessionId() : ('CLS' + Date.now().toString(36))).toUpperCase();
-            const meta = {
+            /* 先寫 meta，再寫 rooms。RTDB multipath 的 root 是寫入前快照，
+               同一次 update 內 rooms 規則讀不到剛建立的 teacherUid。 */
+            const metaPayload = {
               createdAt: serverTimestamp(),
               createdBy: authUid,
               teacherUid: authUid,
-              status: 'active',
+              status: ss().WAITING,
               title: 'HKPark',
-              updatedAt: serverTimestamp()
+              updatedAt: serverTimestamp(),
+              statusUpdatedAt: serverTimestamp(),
+              excludedRooms: {}
             };
-            const updates = {};
-            updates['sessions/' + sid + '/meta'] = meta;
-            ROOM_IDS.forEach(function (rid) {
-              updates['sessions/' + sid + '/roomSummaries/' + rid] = {
-                playerCount: 0,
-                started: false,
-                phase: 'lobby',
-                claimedCount: 0,
-                updatedAt: serverTimestamp()
-              };
-              updates['sessions/' + sid + '/rooms/' + rid] = serializeRoomForCloud(createDefaultRoomData(rid));
-            });
-            return firebaseDb.ref().update(updates).then(function () {
+            return sessionRootRef(sid).child('meta').set(metaPayload).then(function () {
+              const updates = {};
+              ROOM_IDS.forEach(function (rid) {
+                const fresh = serializeRoomForCloud(createDefaultRoomData(rid));
+                updates['sessions/' + sid + '/rooms/' + rid + '/meta'] = fresh.meta;
+                updates['sessions/' + sid + '/rooms/' + rid + '/updatedAt'] = 0;
+                Object.keys(fresh.fields).forEach(function (fid) {
+                  const env = fresh.fields[fid];
+                  env.updatedBy = authUid;
+                  updates['sessions/' + sid + '/rooms/' + rid + '/fields/' + fid] = env;
+                });
+              });
+              return firebaseDb.ref().update(updates);
+            }).then(function () {
               teacherUidForSession = authUid;
+              currentSessionStatus = ss().WAITING;
               adoptSession(sid, { created: true });
-              attachSummaryListener(sid);
-              showToast('已建立課堂 Session：' + sid + '。請開啟 QR 課堂分組讓學生掃碼。', 5200);
-              syncLog('session created', sid);
+              attachTeacherLiteListeners(sid);
+              showToast('已建立課堂：' + sid + '（等候連線）。請開啟 QR 讓學生進入等候室。', 5200);
+              syncLog('session created', sid, ss().WAITING);
             });
           }).catch(function (err) {
             diagnostics.lastErrorCode = (err && err.code) || 'create-session-fail';
-            showToast('建立課堂失敗：' + diagnostics.lastErrorCode, 4200);
+            syncLog('create session failure', diagnostics.lastErrorCode);
+            if (String(diagnostics.lastErrorCode).indexOf('PERMISSION_DENIED') >= 0 ||
+                String(diagnostics.lastErrorCode).indexOf('permission_denied') >= 0) {
+              showToast('建立課堂被拒絕（permission_denied）。請確認已把 database.rules.json 部署到專案 sppcs-e099d，並已啟用 Anonymous Auth。', 8000);
+            } else {
+              showToast('建立課堂失敗：' + diagnostics.lastErrorCode, 4200);
+            }
           }).then(function () {
             setActionLock('createSession', false);
             updateTeacherUi();
@@ -3466,7 +4085,7 @@
         if (!isMultiplayerWritable()) return;
         try {
           roomRef(currentSessionId, currentRoomId).child('players/' + authUid)
-            .update({ lastSeen: serverTimestamp() })
+            .update({ lastSeen: serverTimestamp(), connectionState: 'online', ready: true })
             .catch(function (err) {
               diagnostics.lastErrorCode = (err && err.code) || 'heartbeat-fail';
               syncLog('write failure heartbeat', diagnostics.lastErrorCode);
@@ -3502,6 +4121,21 @@
         if (cloudWritesBlocked()) {
           showToast('雲端尚未就緒，此操作已暫停。請稍候重試。', 2800);
           syncLog('write blocked', connectionState, Object.keys(updatesObj || {}));
+          return;
+        }
+        if (sessionStudentOpsBlocked() && !(isTeacher() && updatesObj)) {
+          // allow teacher meta ops; block student flow ops when waiting/paused/closed
+          if (!isTeacher()) {
+            showToast('目前課堂狀態不允許此操作（' + (currentSessionStatus || '-') + '）。', 3200);
+            return;
+          }
+        }
+        if (currentSessionStatus === ss().PAUSED && !isTeacher()) {
+          showToast('老師已暫停活動。', 2800);
+          return;
+        }
+        if (currentSessionStatus === ss().CLOSED) {
+          showToast('課堂已關閉。', 2800);
           return;
         }
 
@@ -3558,26 +4192,40 @@
         userManuallyInLobby = false;
         leaveRoomQuietly();
         currentRoomId = roomId;
+        firstRoomSnapshotReceived = false;
         localAssistUnlocked = { move: false, obsOverall: false, obsDetail: false, feeling: false };
         hasAttemptedRestoreForRoom = '';
 
         $('lobbyRoomPicker').style.display = 'none';
-        $('lobbyRoleRoom').style.display = 'block';
+        $('lobbyRoleRoom').style.display = 'none';
         $('currentGroupTitleHeading').textContent = getGroupDisplayTitle(roomId);
         setQrDeepLinkBannerVisible(joinedViaRoomQuery);
         setSessionRoomQueryInUrl(currentSessionId, roomId);
         detachSummaryListener();
+        if (!sessionMetaRef) attachSessionMetaListener(currentSessionId);
         updateTeacherUi();
+        showWaitingRoom();
 
         whenCloudReady(function () {
           if (connectionState !== 'online') {
             showToast('雲端未連線，已暫停加入。系統會在恢復後自動重試。', 3600);
             return;
           }
-          remountActiveRoomListener('join');
-          showToast(joinedViaRoomQuery
-            ? ('已自動加入「' + getGroupDisplayTitle(roomId) + '」，請認領角色！')
-            : ('已加入「' + getGroupDisplayTitle(roomId) + '」'), 3000);
+          ensureMembership(currentSessionId, roomId).then(function () {
+            return establishPresence(currentSessionId, roomId);
+          }).then(function () {
+            remountActiveRoomListener('join');
+            showToast('已連上「' + getGroupDisplayTitle(roomId) + '」等候室，請等老師開放認領。', 3600);
+            updateWaitingRoomUi();
+          }).catch(function (err) {
+            diagnostics.lastErrorCode = (err && err.message) || (err && err.code) || 'join-fail';
+            if (diagnostics.lastErrorCode === 'already-in-other-room') {
+              showToast('你已加入本課堂其他房間，不可自行轉房。請通知老師。', 4800);
+            } else {
+              showToast('加入房間失敗：' + diagnostics.lastErrorCode, 4200);
+            }
+            syncLog('join failure', diagnostics.lastErrorCode);
+          });
         });
       }
 
@@ -3605,15 +4253,17 @@
         if (firebaseDb && oldSession && authUid && connectionState === 'online') {
           const pref = roomRef(oldSession, oldRoomId).child('players/' + authUid);
           pref.remove().catch(function () {});
-          // 僅在仍屬自己時釋放角色，避免誤刪他人重認領
-          ROLES.forEach(function (r) {
-            const roleNode = roomRef(oldSession, oldRoomId).child('roles/' + r.id);
-            roleNode.transaction(function (cur) {
-              if (!cur) return null;
-              if (cur.ownerId === authUid) return null;
-              return cur;
-            }).catch(function () {});
-          });
+          // 僅在可認領階段釋放自己的角色；in_progress 後保留，避免誤刪
+          if (sessionAllowsClaims()) {
+            ROLES.forEach(function (r) {
+              const roleNode = roomRef(oldSession, oldRoomId).child('roles/' + r.id);
+              roleNode.transaction(function (cur) {
+                if (!cur) return null;
+                if (cur.ownerId === authUid) return null;
+                return cur;
+              }).catch(function () {});
+            });
+          }
           syncLog('presence removed', oldRoomId);
         }
 
@@ -3634,6 +4284,7 @@
       function autoRestoreClaimedRolesIfNeeded(data) {
         if (!data || !currentRoomId || !authUid || hasAttemptedRestoreForRoom === currentRoomId) return;
         if (!isMultiplayerWritable()) return;
+        if (!sessionAllowsClaims()) return;
         hasAttemptedRestoreForRoom = currentRoomId;
         const remembered = getSessionRoleMemory(currentSessionId + ':' + currentRoomId);
         if (!remembered.length) return;
@@ -3655,6 +4306,14 @@
           showToast('正在重新連接雲端，暫時無法認領角色。', 3200);
           return;
         }
+        if (!sessionAllowsClaims()) {
+          showToast('現在不能認領角色（課堂狀態：' + (currentSessionStatus || '未知') + '）。', 3600);
+          return;
+        }
+        if (myMembership && myMembership.roomId && myMembership.roomId !== currentRoomId) {
+          showToast('你的 membership 不屬於此房間。', 3200);
+          return;
+        }
 
         const rolesState = currentRoomData.roles || {};
         const existing = rolesState[roleId];
@@ -3672,60 +4331,82 @@
       function claimRoleWithTransaction(roleId, opts) {
         opts = opts || {};
         if (!firebaseDb || !currentSessionId || !currentRoomId || !authUid) return;
+        if (!sessionAllowsClaims()) {
+          if (!opts.restore) showToast('現在不能認領角色（課堂狀態：' + (currentSessionStatus || '未知') + '）。', 3600);
+          return;
+        }
+        if (myMembership && myMembership.roomId && myMembership.roomId !== currentRoomId) {
+          showToast('你的 membership 不屬於此房間。', 3200);
+          return;
+        }
         setActionLock('claim:' + roleId, true);
-        const rolesRef = roomRef(currentSessionId, currentRoomId).child('roles');
-        syncLog('transaction start claim', roleId);
-        rolesRef.transaction(function (roles) {
-          roles = roles || {};
-          const myRoles = Object.keys(roles).filter(function (k) {
-            return roles[k] && roles[k].ownerId === authUid;
-          });
-          const target = roles[roleId];
-          if (target && target.ownerId && target.ownerId !== authUid) {
-            return; // abort
-          }
-          if (target && target.ownerId === authUid) {
-            return roles; // already mine
-          }
-
-          const activePids = getActivePlayerIds(currentRoomData);
-          const everyoneHasAtLeastOne = activePids.length > 0 && activePids.every(function (pid) {
-            return Object.keys(roles).some(function (k) { return roles[k] && roles[k].ownerId === pid; });
-          });
-
-          if (myRoles.length === 0) {
-            roles[roleId] = { ownerId: authUid, claimedAt: serverTimestamp() };
-            return roles;
-          }
-          if (myRoles.length === 1) {
-            if (everyoneHasAtLeastOne && activePids.length < 4) {
-              roles[roleId] = { ownerId: authUid, claimedAt: serverTimestamp() };
-              return roles;
-            }
-            const oldRoleId = myRoles[0];
-            delete roles[oldRoleId];
-            roles[roleId] = { ownerId: authUid, claimedAt: serverTimestamp() };
-            return roles;
-          }
-          return; // already 2 roles
-        }).then(function (result) {
+        const myRoles = getMyClaimedRoles();
+        const rolesState = (currentRoomData && currentRoomData.roles) || {};
+        const activePids = getActivePlayerIds(currentRoomData);
+        const everyoneHasAtLeastOne = activePids.length > 0 && activePids.every(function (pid) {
+          return Object.keys(rolesState).some(function (k) { return rolesState[k] && rolesState[k].ownerId === pid; });
+        });
+        let mode = 'first';
+        let switchFrom = null;
+        if (myRoles.indexOf(roleId) >= 0) {
           setActionLock('claim:' + roleId, false);
+          return;
+        }
+        if (myRoles.length >= 2) {
+          setActionLock('claim:' + roleId, false);
+          if (!opts.restore) showToast('你已兼任兩個角色，不能再認領。', 3200);
+          return;
+        }
+        if (myRoles.length === 1) {
+          if (everyoneHasAtLeastOne && activePids.length < 4) {
+            mode = 'dual';
+          } else {
+            mode = 'switch';
+            switchFrom = myRoles[0];
+          }
+        }
+        const roleNode = roomRef(currentSessionId, currentRoomId).child('roles/' + roleId);
+        syncLog('transaction start claim', roleId, mode);
+        roleNode.transaction(function (cur) {
+          if (cur && cur.ownerId && cur.ownerId !== authUid) return; // abort
+          if (cur && cur.ownerId === authUid) return cur;
+          return { ownerId: authUid, claimedAt: serverTimestamp() };
+        }).then(function (result) {
           if (!result.committed) {
+            setActionLock('claim:' + roleId, false);
             syncLog('transaction abort claim', roleId);
-            if (!opts.restore) showToast('角色剛被其他同學認領，請選另一個', 3600);
-            return;
+            if (!opts.restore) showToast('角色剛被同組同學認領，請選擇另一個。', 3600);
+            return null;
           }
           syncLog('transaction success claim', roleId);
-          const roles = result.snapshot.val() || {};
-          const mine = Object.keys(roles).filter(function (k) { return roles[k] && roles[k].ownerId === authUid; });
+          if (mode === 'switch' && switchFrom) {
+            return roomRef(currentSessionId, currentRoomId).child('roles/' + switchFrom).transaction(function (cur) {
+              if (!cur) return null;
+              if (cur.ownerId !== authUid) return cur;
+              return null;
+            }).then(function () { return result; });
+          }
+          return result;
+        }).then(function (result) {
+          setActionLock('claim:' + roleId, false);
+          if (!result) return;
+          const mine = getMyClaimedRoles().slice();
+          if (mine.indexOf(roleId) < 0) mine.push(roleId);
+          if (mode === 'switch' && switchFrom) {
+            const idx = mine.indexOf(switchFrom);
+            if (idx >= 0) mine.splice(idx, 1);
+          }
           saveSessionRoleMemory(currentSessionId + ':' + currentRoomId, mine);
-          if (currentRoomData) currentRoomData.roles = roles;
+          if (currentRoomData) {
+            currentRoomData.roles = currentRoomData.roles || {};
+            currentRoomData.roles[roleId] = { ownerId: authUid, claimedAt: Date.now() };
+            if (mode === 'switch' && switchFrom) delete currentRoomData.roles[switchFrom];
+          }
           renderLobbyRoomDetails();
           if ($('modalRoleSwitch') && $('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
           if (!opts.restore) {
-            showToast(mine.length > 1 ? '✅ 已成功兼任第 2 個角色！' : '✅ 已認領角色', 2800);
+            showToast(mode === 'dual' ? '✅ 已成功兼任第 2 個角色！' : '✅ 已認領角色', 2800);
           }
-          if (currentRoomData) publishRoomSummary(currentSessionId, currentRoomId, currentRoomData);
         }).catch(function (err) {
           setActionLock('claim:' + roleId, false);
           diagnostics.lastErrorCode = (err && err.code) || 'claim-tx-fail';
@@ -3736,6 +4417,10 @@
 
       function releaseRoleWithTransaction(roleId) {
         if (!firebaseDb || !currentSessionId || !currentRoomId || !authUid) return;
+        if (!sessionAllowsClaims() && !isTeacher()) {
+          showToast('現在不能取消角色認領。', 3000);
+          return;
+        }
         setActionLock('claim:' + roleId, true);
         const roleNode = roomRef(currentSessionId, currentRoomId).child('roles/' + roleId);
         roleNode.transaction(function (cur) {
@@ -3786,6 +4471,10 @@
         if (isActionLocked('launch')) return;
         if (!isSoloMode && cloudWritesBlocked()) {
           showToast('正在重新連接雲端，暫時無法出發。', 3200);
+          return;
+        }
+        if (!isSoloMode && currentSessionStatus !== ss().IN_PROGRESS && currentSessionStatus !== ss().READY) {
+          showToast('請等候老師全班開始活動。', 3200);
           return;
         }
 
@@ -3859,13 +4548,35 @@
           function () {
             if (isActionLocked('reset')) return;
             setActionLock('reset', true);
-            const fresh = createDefaultRoomData(currentRoomId);
-            roomRef(currentSessionId, currentRoomId).set(serializeRoomForCloud(fresh)).then(function () {
+            const fresh = serializeRoomForCloud(createDefaultRoomData(currentRoomId));
+            const base = 'sessions/' + currentSessionId + '/rooms/' + currentRoomId;
+            const clearUpdates = {};
+            clearUpdates[base + '/meta'] = fresh.meta;
+            clearUpdates[base + '/updatedAt'] = serverTimestamp();
+            Object.keys(fresh.fields).forEach(function (fid) {
+              clearUpdates[base + '/fields/' + fid] = null;
+            });
+            ROLES.forEach(function (r) {
+              clearUpdates[base + '/roles/' + r.id] = null;
+            });
+            const cachePlayers = ((teacherLiteCache[currentRoomId] || {}).players) || {};
+            Object.keys(cachePlayers).forEach(function (uid) {
+              clearUpdates[base + '/players/' + uid] = null;
+            });
+            firebaseDb.ref().update(clearUpdates).then(function () {
+              const recreate = {};
+              Object.keys(fresh.fields).forEach(function (fid) {
+                const env = fresh.fields[fid];
+                env.updatedBy = authUid;
+                recreate[base + '/fields/' + fid] = env;
+              });
+              return firebaseDb.ref().update(recreate);
+            }).then(function () {
               return establishPresence(currentSessionId, currentRoomId);
             }).then(function () {
               saveSessionRoleMemory(currentSessionId + ':' + currentRoomId, []);
               userManuallyInLobby = true;
-              publishRoomSummary(currentSessionId, currentRoomId, fresh);
+              publishRoomSummary(currentSessionId, currentRoomId, createDefaultRoomData(currentRoomId));
               showToast('✅ 房間已重置（教師操作成功）', 3200);
               syncLog('room reset', currentRoomId);
             }).catch(function (err) {
@@ -3902,6 +4613,10 @@
         if (!currentRoomData) return;
         if (!isSoloMode && cloudWritesBlocked()) {
           showToast('正在重新連接雲端，暫時無法切換步驟。', 3200);
+          return;
+        }
+        if (!isSoloMode && currentSessionStatus !== ss().IN_PROGRESS) {
+          showToast('僅活動進行中可切換步驟。', 3000);
           return;
         }
         const current = Number(currentRoomData.meta.activeStep) || 1;
@@ -4045,6 +4760,30 @@
           targetPhase = 'lobby';
         }
 
+        if (!isSoloMode && currentSessionStatus === ss().WAITING) {
+          showWaitingRoom();
+          return;
+        }
+        if (!isSoloMode && (currentSessionStatus === ss().ROLE_SELECTION || currentSessionStatus === ss().READY)) {
+          switchView('lobby');
+          if ($('lobbyRoomPicker')) $('lobbyRoomPicker').style.display = 'none';
+          if ($('lobbyRoleRoom')) $('lobbyRoleRoom').style.display = 'block';
+          renderLobbyRoomDetails();
+          return;
+        }
+        if (!isSoloMode && currentSessionStatus === ss().IN_PROGRESS) {
+          const claimed = ROLES.filter(function (r) {
+            return data.roles && data.roles[r.id] && data.roles[r.id].ownerId;
+          }).length;
+          if (claimed < 4 && !isTeacher()) {
+            switchView('lobby');
+            if ($('lobbyRoomPicker')) $('lobbyRoomPicker').style.display = 'none';
+            if ($('lobbyRoleRoom')) $('lobbyRoleRoom').style.display = 'block';
+            renderLobbyRoomDetails();
+            showToast('請通知老師：本房角色尚未認領完成，不能進入遊戲。', 4200);
+            return;
+          }
+        }
         if (targetPhase === 'lobby') {
           switchView('lobby');
           $('lobbyRoomPicker').style.display = 'none';
@@ -4071,6 +4810,7 @@
         activeView = viewName;
         const map = {
           lobby: 'viewLobby',
+          waiting: 'viewWaitingRoom',
           map: 'viewMap',
           writing: 'viewWriting',
           complete: 'viewComplete'
@@ -4249,6 +4989,10 @@
         if (isFlyingBobo) return;
         if (!isSoloMode && cloudWritesBlocked()) {
           showToast('正在重新連接雲端，暫時無法選景點。', 3200);
+          return;
+        }
+        if (!isSoloMode && currentSessionStatus !== ss().IN_PROGRESS) {
+          showToast('僅活動進行中可選擇景點。', 3000);
           return;
         }
         const st = STATIONS[stationId];
@@ -4824,6 +5568,14 @@
       function commitFieldWrite(fid) {
         if (!firebaseDb || !currentSessionId || !currentRoomId || !authUid) return;
         if (editorGuard.pendingValues[fid] === null || editorGuard.pendingValues[fid] === undefined) return;
+        if (!sessionAllowsFieldWrites()) {
+          syncLog('field write blocked by session status', currentSessionStatus, fid);
+          return;
+        }
+        if (currentSessionStatus === ss().PAUSED) {
+          showToast('老師已暫停活動，暫時不能送出文字。', 3000);
+          return;
+        }
 
         const valToSend = editorGuard.pendingValues[fid];
         const expectedRev = Number(fieldBaseRevision[fid] || 0);
@@ -4955,8 +5707,11 @@
           const isOwner = isSoloMode || Boolean(claim && claim.ownerId === clientId);
           const editable = isOwner || Boolean(localAssistUnlocked[fid]);
 
-          if (ta.readOnly !== !editable) {
-            ta.readOnly = !editable;
+          const pausedLock = (!isSoloMode && currentSessionStatus === ss().PAUSED);
+          const closedLock = (!isSoloMode && (currentSessionStatus === ss().CLOSED || currentSessionStatus === ss().COMPLETED));
+          const finalEditable = editable && !pausedLock && !closedLock && (isSoloMode || currentSessionStatus === ss().IN_PROGRESS);
+          if (ta.readOnly !== !finalEditable) {
+            ta.readOnly = !finalEditable;
           }
 
           const ownerTag = stepDOMRefs.ownerTags[fid];
@@ -6018,6 +6773,11 @@
 
         $('btnTeacherSolo').addEventListener('click', startTeacherSoloMode);
         if ($('btnCreateSession')) $('btnCreateSession').addEventListener('click', createTeacherSession);
+        document.querySelectorAll('[data-teacher-action]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            teacherTransitionTo(btn.getAttribute('data-teacher-action'));
+          });
+        });
         if ($('btnToggleDiag')) {
           $('btnToggleDiag').addEventListener('click', function () {
             const panel = $('diagPanel');
