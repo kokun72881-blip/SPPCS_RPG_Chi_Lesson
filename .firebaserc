@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "hkpark-rules-test"
+    "default": "sppcs-e099d",
+    "emulators": "hkpark-rules-test"
   }
 }

@@ -99,8 +99,8 @@ npm run test:rules
 ```bash
 node scripts/classroom-load-test.mjs \
   --apiKey=... \
-  --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app \
-  --projectId=sppcs-cd51e
+  --databaseURL=https://sppcs-e099d-default-rtdb.firebaseio.com \
+  --projectId=sppcs-e099d
 ```
 
 Cursor 環境若無有效 Firebase 憑證：**標示未執行**，不得宣稱通過。
@@ -137,12 +137,12 @@ Cursor 環境若無有效 Firebase 憑證：**標示未執行**，不得宣稱�
 
 ## 11. 部署步驟
 
-1. 填妥 `FIREBASE_WEB_CONFIG`（`apiKey` / `appId` / `messagingSenderId` 不可為 `YOUR_*`）
-2. `databaseURL` 使用：`https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app`
-3. 啟用 Anonymous Authentication  
-4. `firebase deploy --only database`  
-5. 部署 Hosting / GitHub Pages  
-6. 老師建立 Session → QR → 依狀態機操作  
+1. `FIREBASE_WEB_CONFIG` 已指向專案 `sppcs-e099d`
+2. 啟用 Anonymous Authentication（專案 `sppcs-e099d`）
+3. `firebase use sppcs-e099d && firebase deploy --only database`
+4. 部署 Hosting / GitHub Pages  
+5. 老師建立 Session → QR → 依狀態機操作
+6. 若出現 Database region warning，改用 Console 顯示的實際 `databaseURL`  
 
 ## 12. 回滾
 

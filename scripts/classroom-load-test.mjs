@@ -14,8 +14,8 @@
  * Run:
  *   node scripts/classroom-load-test.mjs \
  *     --apiKey=XXX \
- *     --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app \
- *     --projectId=sppcs-cd51e
+ *     --databaseURL=https://sppcs-e099d-default-rtdb.firebaseio.com \
+ *     --projectId=sppcs-e099d
  *
  * Optional:
  *   --durationMs=180000   (default 3 minutes of field writes)
@@ -46,7 +46,7 @@ function arg(name, fallback = '') {
 
 const apiKey = arg('apiKey', process.env.FIREBASE_API_KEY || '');
 const databaseURL = arg('databaseURL', process.env.FIREBASE_DATABASE_URL || '');
-const projectId = arg('projectId', process.env.FIREBASE_PROJECT_ID || 'sppcs-cd51e');
+const projectId = arg('projectId', process.env.FIREBASE_PROJECT_ID || 'sppcs-e099d');
 const durationMs = Number(arg('durationMs', String(3 * 60 * 1000)));
 const skipLongWrites = arg('skipLongWrites', '') === '1';
 
@@ -172,7 +172,7 @@ async function main() {
     console.error('[HKPark Sync] 未執行 40-client 壓力測試（缺少 --apiKey / --databaseURL）。');
     console.error('Model: 1 teacher + 39 students = 40 connections');
     console.error('Example:');
-    console.error('  node scripts/classroom-load-test.mjs --apiKey=... --databaseURL=https://sppcs-cd51e-default-rtdb.asia-southeast1.firebasedatabase.app --projectId=sppcs-cd51e');
+    console.error('  node scripts/classroom-load-test.mjs --apiKey=... --databaseURL=https://sppcs-e099d-default-rtdb.firebaseio.com --projectId=sppcs-e099d');
     process.exit(2);
   }
 
