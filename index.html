@@ -4031,8 +4031,9 @@
         whenCloudReady(function () {
           ensureAnonymousAuth().then(function () {
             const sid = (window.HKParkCloud ? HKParkCloud.makeSessionId() : ('CLS' + Date.now().toString(36))).toUpperCase();
-            const updates = {};
-            updates['sessions/' + sid + '/meta'] = {
+            /* 先寫 meta，再寫 rooms。RTDB multipath 的 root 是寫入前快照，
+               同一次 update 內 rooms 規則讀不到剛建立的 teacherUid。 */
+            const metaPayload = {
               createdAt: serverTimestamp(),
               createdBy: authUid,
               teacherUid: authUid,
@@ -4042,18 +4043,20 @@
               statusUpdatedAt: serverTimestamp(),
               excludedRooms: {}
             };
-            ROOM_IDS.forEach(function (rid) {
-              const fresh = serializeRoomForCloud(createDefaultRoomData(rid));
-              // leaf writes — avoid parent room .write cascade
-              updates['sessions/' + sid + '/rooms/' + rid + '/meta'] = fresh.meta;
-              updates['sessions/' + sid + '/rooms/' + rid + '/updatedAt'] = 0;
-              Object.keys(fresh.fields).forEach(function (fid) {
-                const env = fresh.fields[fid];
-                env.updatedBy = authUid;
-                updates['sessions/' + sid + '/rooms/' + rid + '/fields/' + fid] = env;
+            return sessionRootRef(sid).child('meta').set(metaPayload).then(function () {
+              const updates = {};
+              ROOM_IDS.forEach(function (rid) {
+                const fresh = serializeRoomForCloud(createDefaultRoomData(rid));
+                updates['sessions/' + sid + '/rooms/' + rid + '/meta'] = fresh.meta;
+                updates['sessions/' + sid + '/rooms/' + rid + '/updatedAt'] = 0;
+                Object.keys(fresh.fields).forEach(function (fid) {
+                  const env = fresh.fields[fid];
+                  env.updatedBy = authUid;
+                  updates['sessions/' + sid + '/rooms/' + rid + '/fields/' + fid] = env;
+                });
               });
-            });
-            return firebaseDb.ref().update(updates).then(function () {
+              return firebaseDb.ref().update(updates);
+            }).then(function () {
               teacherUidForSession = authUid;
               currentSessionStatus = ss().WAITING;
               adoptSession(sid, { created: true });
@@ -4063,7 +4066,13 @@
             });
           }).catch(function (err) {
             diagnostics.lastErrorCode = (err && err.code) || 'create-session-fail';
-            showToast('建立課堂失敗：' + diagnostics.lastErrorCode, 4200);
+            syncLog('create session failure', diagnostics.lastErrorCode);
+            if (String(diagnostics.lastErrorCode).indexOf('PERMISSION_DENIED') >= 0 ||
+                String(diagnostics.lastErrorCode).indexOf('permission_denied') >= 0) {
+              showToast('建立課堂被拒絕（permission_denied）。請確認已把 database.rules.json 部署到專案 sppcs-e099d，並已啟用 Anonymous Auth。', 8000);
+            } else {
+              showToast('建立課堂失敗：' + diagnostics.lastErrorCode, 4200);
+            }
           }).then(function () {
             setActionLock('createSession', false);
             updateTeacherUi();
