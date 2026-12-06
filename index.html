@@ -7,7 +7,9 @@
 
   <!-- Firebase Compat 10.7.1 SDK (Realtime Database) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="hkpark-cloud.js"></script>
   <!-- 純前端 QR Code（本地靜態檔，GitHub Pages／Netlify／Vercel 皆可） -->
   <script src="qrcode.min.js"></script>
 
@@ -658,6 +660,64 @@
     @media (max-width: 560px) {
       .qr-dashboard-grid { grid-template-columns: 1fr; }
     }
+
+    .reconnect-banner {
+      display: none;
+      margin: 10px 0 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1.8px solid #d4a657;
+      background: #fff6e4;
+      color: #6a4a10;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .reconnect-banner.visible { display: block; }
+
+    .session-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--sage-soft);
+      color: var(--sage-dark);
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+
+    .btn-primary.is-aria-disabled,
+    .btn-orange.is-aria-disabled {
+      opacity: 0.55;
+      filter: grayscale(0.15);
+      cursor: not-allowed;
+    }
+
+    body.cloud-writes-blocked .role-claim-btn,
+    body.cloud-writes-blocked #btnStartExpedition,
+    body.cloud-writes-blocked #btnResetRoom {
+      opacity: 0.7;
+    }
+
+    .diag-panel {
+      display: none;
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      z-index: 120;
+      width: min(320px, calc(100vw - 24px));
+      background: #1f2a22;
+      color: #e8f2ea;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      border: 1px solid #3d5344;
+    }
+
+    .diag-panel.open { display: block; }
 
     /* ==========================================================================
        5. 水彩互動地圖與波波飛行舞台
@@ -1674,9 +1734,11 @@
     <div class="brand-group">
       <h1 class="brand-title">🐦 小小導賞員：香港公園尋頁記</h1>
       <span id="syncStatusPill" class="status-pill local">⏳ 正在連線⋯⋯</span>
+      <span id="sessionIdChip" class="session-chip">尚未加入課堂 Session</span>
     </div>
 
     <div class="top-right-controls">
+      <button type="button" class="btn-ghost-sm" id="btnToggleDiag" title="教師診斷面板">🛠️ 診斷</button>
       <button type="button" class="btn-ghost-sm" id="btnOpenQrDashboardTop" title="為每組產生 QR Code 課堂連結">📱 QR 課堂分組</button>
       <button type="button" class="btn-ghost-sm" id="btnOpenArchiveTop">📚 作品庫 (<span id="archiveCountTop">0</span>)</button>
       <button type="button" class="floating-role-badge" id="floatingRoleBadge" title="點擊隨時調整角色">
@@ -1708,6 +1770,7 @@
 
   <!-- ==================== 主內容舞台 ==================== -->
   <main class="app-container">
+    <div id="reconnectBanner" class="reconnect-banner" role="status" aria-live="polite"></div>
 
     <!-- ==================== 視圖 1：組隊大廳（選房 & 認領 1–4 號角色） ==================== -->
     <section id="viewLobby" class="view-section active">
@@ -1785,11 +1848,17 @@
           <strong>👩‍🏫 老師課堂工具：</strong>可產生 8 組 QR 讓學生掃碼直達角色認領；或以單機試玩免等 3 人組隊。
         </div>
         <div class="teacher-tools-row">
+          <button type="button" class="btn-primary" style="min-height:44px; padding:8px 16px;" id="btnCreateSession">🎓 建立課堂 Session</button>
           <button type="button" class="btn-primary" style="min-height:44px; padding:8px 16px;" id="btnOpenQrDashboard">📱 QR 課堂分組</button>
           <button type="button" class="btn-secondary" style="min-height:44px; padding:8px 16px;" id="btnTeacherSolo">🧪 老師單機試玩（免等3人）</button>
         </div>
       </div>
     </section>
+
+    <div id="diagPanel" class="diag-panel" aria-live="polite">
+      <strong>HKPark Sync 診斷</strong>
+      <div id="diagPanelBody" style="margin-top:6px;"></div>
+    </div>
 
     <!-- ==================== 視圖 2：香港公園水彩互動地圖（單站探索） ==================== -->
     <section id="viewMap" class="view-section">
@@ -2124,8 +2193,8 @@
       </div>
       <p class="sub-desc" style="margin-bottom:14px;">
         學生用 iPad 相機掃描對應組別的 QR Code，會自動開啟
-        <code>?room=4001</code>～<code>?room=4008</code> 連結、加入該房間並直接進入角色認領畫面（跳過選房）。
-        QR 於瀏覽器本機產生，無需後端。
+        <code>?session=課堂碼&amp;room=4001</code>～<code>room=4008</code> 連結、加入該 Session 房間並直接進入角色認領畫面（跳過選房）。
+        不同課堂 Session 資料完全隔離。QR 於瀏覽器本機產生，無需後端。
       </p>
       <div id="qrDashboardGrid" class="qr-dashboard-grid"></div>
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin-top:16px; align-items:center;">
@@ -2182,10 +2251,25 @@
        */
       const PEN_ACTIVE_GRACE_MS = 2500;
       const ARCHIVE_STORAGE_KEY = 'hk_park_rpg_archive_v2';
-      const LOCAL_ROOMS_KEY = 'hk_park_rpg_local_rooms_v2';
+      const LOCAL_ROOMS_KEY = 'hk_park_rpg_local_rooms_v2'; // 僅老師單機草稿／舊資料，不再作為多人房間來源
       const SESSION_ROLES_KEY = 'hk_park_rpg_my_roles_v2';
       const TEACHER_EMAIL_KEY = 'hk_park_rpg_teacher_email_v1';
       const CHANNEL_NAME = 'hk_park_rpg_sync';
+
+      /**
+       * Firebase Web App config（請在 Firebase Console → Project settings → Your apps 複製填入）
+       * 必填：apiKey / authDomain / databaseURL / projectId / appId
+       * Anonymous Authentication 必須啟用，課堂才能取得穩定 uid。
+       */
+      const FIREBASE_WEB_CONFIG = {
+        apiKey: 'YOUR_API_KEY',
+        authDomain: 'sppcs-cd51e.firebaseapp.com',
+        databaseURL: 'https://sppcs-cd51e-default-rtdb.firebaseio.com',
+        projectId: 'sppcs-cd51e',
+        storageBucket: 'sppcs-cd51e.appspot.com',
+        messagingSenderId: 'YOUR_SENDER_ID',
+        appId: 'YOUR_APP_ID'
+      };
 
       function getGroupDisplayTitle(roomId) {
         if (roomId === 'SOLO') return '老師試玩組';
@@ -2194,7 +2278,7 @@
         return roomId + '室';
       }
 
-      /* ---------- QR 課堂深連結（?room=4001…4008）---------- */
+      /* ---------- QR 課堂深連結（?session=CLSXXXX&room=4001…4008）---------- */
       let joinedViaRoomQuery = false;
 
       function getRoomIdFromUrl() {
@@ -2207,11 +2291,8 @@
       }
 
       /**
-       * 產生可分享的課堂加入網址，相容：
-       * - https://domain.com/?room=4001
-       * - https://user.github.io/repo/?room=4001
-       * - https://xxx.netlify.app/index.html?room=4001
-       * 保留目前 pathname，只覆寫 room 參數，方便 GitHub Pages 子路徑部署。
+       * QR 必須含 session + room：
+       * https://domain.com/?session={sessionId}&room=4001
        */
       function buildClassroomJoinUrl(roomId) {
         const url = new URL(window.location.href);
@@ -2219,20 +2300,14 @@
         const keys = [];
         url.searchParams.forEach(function (_v, k) { keys.push(k); });
         keys.forEach(function (k) { url.searchParams.delete(k); });
+        const sid = currentSessionId || getSessionIdFromUrl() || loadStoredSessionId();
+        if (sid) url.searchParams.set('session', String(sid));
         url.searchParams.set('room', String(roomId));
         return url.toString();
       }
 
       function setRoomQueryInUrl(roomId) {
-        try {
-          const url = new URL(window.location.href);
-          if (roomId) {
-            url.searchParams.set('room', String(roomId));
-          } else {
-            url.searchParams.delete('room');
-          }
-          window.history.replaceState({}, '', url.toString());
-        } catch (e) {}
+        setSessionRoomQueryInUrl(currentSessionId || getSessionIdFromUrl(), roomId);
       }
 
       function setQrDeepLinkBannerVisible(visible) {
@@ -2241,16 +2316,24 @@
         banner.classList.toggle('visible', Boolean(visible));
       }
 
-      /** 學生開啟 ?room=XXXX：自動加入並顯示角色認領（跳過選房） */
+      /** 學生開啟 ?session=&room=：自動加入並顯示角色認領（跳過選房） */
       function applyClassroomRoomDeepLink() {
         const roomId = getRoomIdFromUrl();
+        const sessionId = getSessionIdFromUrl();
+        if (sessionId && !currentSessionId) {
+          currentSessionId = sessionId;
+          storeSessionId(sessionId);
+        }
         if (!roomId) {
           joinedViaRoomQuery = false;
           setQrDeepLinkBannerVisible(false);
           return false;
         }
+        if (!currentSessionId && !sessionId) {
+          showToast('此連結缺少課堂 session，請掃描老師最新 QR。', 4200);
+          return false;
+        }
         joinRoom(roomId, { fromDeepLink: true });
-        showToast('已自動加入「' + getGroupDisplayTitle(roomId) + '」，請認領角色！', 3200);
         return true;
       }
 
@@ -2490,7 +2573,7 @@
         debounceTimers: { move: null, obsOverall: null, obsDetail: null, feeling: null },
         blurFlushTimers: { move: null, obsOverall: null, obsDetail: null, feeling: null },
         penGraceTimers: { move: null, obsOverall: null, obsDetail: null, feeling: null },
-        pendingValues: { move: null, obsOverall: null, obsDetail: null, feeling: null }
+        pendingValues: { move: null, obsOverall: null, obsDetail: null, feeling: null, senses: null, feelTemplate: null }
       };
 
       /** 欄位是否仍受本地書寫／Scribble／Pencil 保護，禁止遠端覆寫 */
@@ -2602,16 +2685,26 @@
         openModal('modalConfirm');
       }
 
+      function emptyFieldEnvelope(defaultValue) {
+        return {
+          value: defaultValue,
+          updatedAt: 0,
+          updatedBy: '',
+          revision: 0
+        };
+      }
+
       function createDefaultRoomData(roomId) {
         return {
           roomId: roomId,
           meta: {
             started: false,
             startedAt: 0,
-            phase: 'lobby', // 'lobby' | 'map' | 'writing' | 'complete'
+            phase: 'lobby',
             selectedStation: '',
             activeStep: 1,
-            completedStation: ''
+            completedStation: '',
+            revision: 0
           },
           players: {},
           roles: {},
@@ -2623,7 +2716,62 @@
             feeling: '',
             feelTemplate: ''
           },
-          updatedAt: Date.now()
+          fieldMeta: {
+            senses: emptyFieldEnvelope([]),
+            move: emptyFieldEnvelope(''),
+            obsOverall: emptyFieldEnvelope(''),
+            obsDetail: emptyFieldEnvelope(''),
+            feeling: emptyFieldEnvelope(''),
+            feelTemplate: emptyFieldEnvelope('')
+          },
+          updatedAt: 0
+        };
+      }
+
+      /** 寫入 Firebase 的房間形狀（fields 使用 value/revision 信封；不含僅 UI 用的 fieldMeta） */
+      function serializeRoomForCloud(roomData) {
+        const f = roomData.fields || {};
+        const fm = roomData.fieldMeta || {};
+        function pack(fid, fallback) {
+          const meta = fm[fid] || emptyFieldEnvelope(fallback);
+          return {
+            value: (f[fid] !== undefined ? f[fid] : meta.value),
+            updatedAt: meta.updatedAt || 0,
+            updatedBy: meta.updatedBy || '',
+            revision: Number(meta.revision) || 0
+          };
+        }
+        return {
+          roomId: roomData.roomId,
+          meta: roomData.meta || {},
+          players: roomData.players || {},
+          roles: roomData.roles || {},
+          fields: {
+            move: pack('move', ''),
+            obsOverall: pack('obsOverall', ''),
+            obsDetail: pack('obsDetail', ''),
+            feeling: pack('feeling', ''),
+            feelTemplate: pack('feelTemplate', ''),
+            senses: pack('senses', [])
+          },
+          updatedAt: roomData.updatedAt || 0
+        };
+      }
+
+      function readFieldEnvelope(rawField, fallback) {
+        if (rawField && typeof rawField === 'object' && Object.prototype.hasOwnProperty.call(rawField, 'value')) {
+          return {
+            value: rawField.value,
+            updatedAt: Number(rawField.updatedAt) || 0,
+            updatedBy: rawField.updatedBy || '',
+            revision: Number(rawField.revision) || 0
+          };
+        }
+        return {
+          value: (rawField === undefined || rawField === null) ? fallback : rawField,
+          updatedAt: 0,
+          updatedBy: '',
+          revision: 0
         };
       }
 
@@ -2632,6 +2780,13 @@
         if (!raw) return base;
         const m = raw.meta || {};
         const f = raw.fields || {};
+        const move = readFieldEnvelope(f.move, '');
+        const obsOverall = readFieldEnvelope(f.obsOverall, '');
+        const obsDetail = readFieldEnvelope(f.obsDetail, '');
+        const feeling = readFieldEnvelope(f.feeling, '');
+        const feelTemplate = readFieldEnvelope(f.feelTemplate, '');
+        const sensesEnv = readFieldEnvelope(f.senses, []);
+        const sensesVal = Array.isArray(sensesEnv.value) ? sensesEnv.value : [];
         return {
           roomId: roomId,
           meta: {
@@ -2640,19 +2795,28 @@
             phase: m.phase || (m.started ? 'map' : 'lobby'),
             selectedStation: m.selectedStation || '',
             activeStep: Number(m.activeStep) || 1,
-            completedStation: m.completedStation || ''
+            completedStation: m.completedStation || '',
+            revision: Number(m.revision) || 0
           },
           players: raw.players || {},
           roles: raw.roles || {},
           fields: {
-            senses: Array.isArray(f.senses) ? f.senses : [],
-            move: f.move || '',
-            obsOverall: f.obsOverall || '',
-            obsDetail: f.obsDetail || '',
-            feeling: f.feeling || '',
-            feelTemplate: f.feelTemplate || ''
+            senses: sensesVal,
+            move: String(move.value || ''),
+            obsOverall: String(obsOverall.value || ''),
+            obsDetail: String(obsDetail.value || ''),
+            feeling: String(feeling.value || ''),
+            feelTemplate: String(feelTemplate.value || '')
           },
-          updatedAt: raw.updatedAt || Date.now()
+          fieldMeta: {
+            senses: sensesEnv,
+            move: move,
+            obsOverall: obsOverall,
+            obsDetail: obsDetail,
+            feeling: feeling,
+            feelTemplate: feelTemplate
+          },
+          updatedAt: Number(raw.updatedAt) || 0
         };
       }
 
@@ -2663,7 +2827,7 @@
         return Object.keys(roomData.players).filter(function (pid) {
           const p = roomData.players[pid];
           if (!p) return false;
-          if (pid === clientId && currentRoomId === roomData.roomId) return true;
+          if ((pid === clientId || pid === authUid) && currentRoomId === roomData.roomId) return true;
           const ts = Number(p.lastSeen) || 0;
           return (now - ts) <= STALE_PLAYER_MS;
         });
@@ -2751,178 +2915,563 @@
       }
 
       /* ========================================================================
-         5. 雙模同步引擎：Firebase Compat 10.7.1 + BroadcastChannel / localStorage
+         5. 課堂雲端同步引擎（sessions/{sessionId}/rooms/{roomId}）
+         狀態：connecting | online | reconnecting | offline-readonly | fatal-error | solo-local
+         正式多人房間禁止 localStorage 分流；solo-local 僅老師單機試玩。
          ======================================================================== */
       let roomDeepLinkApplied = false;
+      let currentSessionId = null;
+      let teacherUidForSession = null;
+      let authUid = null;
+      let connectionState = 'connecting';
+      let connectedRef = null;
+      let connectedCallback = null;
+      let summaryRef = null;
+      let summaryCallback = null;
+      let roomValueCallback = null;
+      let presenceOnDisconnect = null;
+      let diagnostics = {
+        activeListeners: 0,
+        pendingWrites: 0,
+        lastSuccessfulWriteAt: 0,
+        lastErrorCode: '',
+        reconnectStartedAt: 0,
+        reconnectCompletedAt: 0
+      };
+      let actionLocks = {};
+      let fieldInFlight = { move: false, obsOverall: false, obsDetail: false, feeling: false, senses: false, feelTemplate: false };
+      let fieldBaseRevision = { move: 0, obsOverall: 0, obsDetail: 0, feeling: 0, senses: 0, feelTemplate: 0 };
+      let cloudReadyCallbacks = [];
 
-      function setSyncPill(mode) {
-        const wasConnecting = syncMode === 'connecting';
-        syncMode = mode;
+      function syncLog() {
+        if (window.HKParkCloud && HKParkCloud.log) {
+          HKParkCloud.log.apply(null, arguments);
+        } else {
+          try { console.log.apply(console, ['[HKPark Sync]'].concat([].slice.call(arguments))); } catch (e) {}
+        }
+      }
+
+      function serverTimestamp() {
+        return firebase.database.ServerValue.TIMESTAMP;
+      }
+
+      function isMultiplayerOnline() {
+        return !isSoloMode && (connectionState === 'online') && !!firebaseDb && !!authUid;
+      }
+
+      function isMultiplayerWritable() {
+        return isMultiplayerOnline() && !!currentSessionId && !!currentRoomId;
+      }
+
+      function cloudWritesBlocked() {
+        if (isSoloMode) return false;
+        return connectionState === 'connecting' || connectionState === 'reconnecting' ||
+          connectionState === 'offline-readonly' || connectionState === 'fatal-error';
+      }
+
+      function setActionLock(key, locked) {
+        actionLocks[key] = Boolean(locked);
+      }
+
+      function isActionLocked(key) {
+        return Boolean(actionLocks[key]);
+      }
+
+      function updateSyncChrome() {
         const pill = $('syncStatusPill');
         if (pill) {
-          if (mode === 'cloud') {
-            pill.className = 'status-pill cloud';
-            pill.textContent = '☁️ 雲端即時同步';
-          } else {
-            pill.className = 'status-pill local';
-            pill.textContent = '💻 本機多分頁同步';
-          }
+          const map = {
+            connecting: ['status-pill local', '⏳ 正在連線雲端⋯⋯'],
+            online: ['status-pill cloud', '☁️ 雲端已連線'],
+            reconnecting: ['status-pill local', '🔄 正在重新連接雲端'],
+            'offline-readonly': ['status-pill local', '⚠️ 離線唯讀（暫停多人操作）'],
+            'fatal-error': ['status-pill local', '❌ 雲端錯誤'],
+            'solo-local': ['status-pill local', '🧪 老師單機（本機）']
+          };
+          const row = map[connectionState] || map.connecting;
+          pill.className = row[0];
+          pill.textContent = row[1];
         }
-        /* 同步引擎就緒後才套用 ?room= 深連結，避免仍在 connecting 時誤走本機房 */
-        if (wasConnecting && (mode === 'cloud' || mode === 'local')) {
+        const banner = $('reconnectBanner');
+        if (banner) {
+          const show = !isSoloMode && (connectionState === 'reconnecting' || connectionState === 'offline-readonly' || connectionState === 'connecting');
+          banner.classList.toggle('visible', show);
+          if (connectionState === 'connecting') banner.textContent = '⏳ 正在連接 Firebase 雲端，請稍候。多人角色認領／出發／寫作提交已暫停。';
+          else if (connectionState === 'reconnecting') banner.textContent = '🔄 正在重新連接雲端。文字可暫存，但角色認領、重置、出發、選景點與切換步驟已暫停。';
+          else if (connectionState === 'offline-readonly') banner.textContent = '⚠️ 目前離線唯讀。請檢查網絡；恢復後會自動讀取伺服器最新資料並安全送出草稿。';
+        }
+        const sessionChip = $('sessionIdChip');
+        if (sessionChip) {
+          sessionChip.textContent = currentSessionId ? ('課堂碼 ' + currentSessionId) : '尚未加入課堂 Session';
+        }
+        updateDiagnosticsPanel();
+        document.body.classList.toggle('cloud-writes-blocked', cloudWritesBlocked() && !isSoloMode);
+      }
+
+      function setConnectionState(next, reason) {
+        if (next === connectionState) {
+          updateSyncChrome();
+          return;
+        }
+        const prev = connectionState;
+        connectionState = next;
+        syncMode = (next === 'solo-local') ? 'local' : ((next === 'online') ? 'cloud' : syncMode);
+        if (next === 'online') syncMode = 'cloud';
+        if (next === 'solo-local') syncMode = 'local';
+        syncLog('connection', prev, '->', next, reason || '', 'session', currentSessionId || '-', 'room', currentRoomId || '-');
+        if (next === 'reconnecting') diagnostics.reconnectStartedAt = Date.now();
+        if (next === 'online' && (prev === 'reconnecting' || prev === 'offline-readonly' || prev === 'connecting')) {
+          diagnostics.reconnectCompletedAt = Date.now();
+          onCloudBecameOnline(prev);
+        }
+        updateSyncChrome();
+      }
+
+      function onCloudBecameOnline(prev) {
+        if (prev === 'connecting') {
           applyClassroomRoomDeepLinkOnce();
+          flushCloudReadyCallbacks();
+        }
+        if (currentSessionId && currentRoomId && !isSoloMode) {
+          remountActiveRoomListener('reconnect');
+          flushPendingFieldWrites('reconnect');
+        } else if (currentSessionId && !isSoloMode) {
+          attachSummaryListener(currentSessionId);
         }
       }
 
-      function applyClassroomRoomDeepLinkOnce() {
-        if (roomDeepLinkApplied) return;
-        roomDeepLinkApplied = true;
-        applyClassroomRoomDeepLink();
+      function whenCloudReady(fn) {
+        if (connectionState === 'online' && authUid) fn();
+        else cloudReadyCallbacks.push(fn);
       }
 
-      function loadLocalRoomsStore() {
-        try {
-          const raw = localStorage.getItem(LOCAL_ROOMS_KEY);
-          if (raw) return JSON.parse(raw);
-        } catch (e) {}
-        const init = {};
-        ROOM_IDS.forEach(function (rid) {
-          init[rid] = createDefaultRoomData(rid);
+      function flushCloudReadyCallbacks() {
+        const q = cloudReadyCallbacks.slice();
+        cloudReadyCallbacks = [];
+        q.forEach(function (fn) { try { fn(); } catch (e) {} });
+      }
+
+      function updateDiagnosticsPanel() {
+        const el = $('diagPanelBody');
+        if (!el || el.parentElement && !el.parentElement.classList.contains('open')) return;
+        el.textContent = [
+          'Firebase: ' + connectionState,
+          'sessionId: ' + (currentSessionId || '-'),
+          'roomId: ' + (currentRoomId || '-'),
+          'uid: …' + (window.HKParkCloud ? HKParkCloud.shortUid(authUid) : String(authUid || '').slice(-6)),
+          'listeners: ' + diagnostics.activeListeners,
+          'pending writes: ' + diagnostics.pendingWrites,
+          'last write: ' + (diagnostics.lastSuccessfulWriteAt ? new Date(diagnostics.lastSuccessfulWriteAt).toLocaleTimeString() : '-'),
+          'last error: ' + (diagnostics.lastErrorCode || '-')
+        ].join('\n');
+      }
+
+      function bumpPendingWrites(delta) {
+        diagnostics.pendingWrites = Math.max(0, diagnostics.pendingWrites + delta);
+        updateDiagnosticsPanel();
+      }
+
+      function sessionRootRef(sessionId) {
+        return firebaseDb.ref('sessions/' + sessionId);
+      }
+
+      function roomRef(sessionId, roomId) {
+        return sessionRootRef(sessionId).child('rooms/' + roomId);
+      }
+
+      function summaryPathRef(sessionId, roomId) {
+        return sessionRootRef(sessionId).child('roomSummaries/' + roomId);
+      }
+
+      function detachSummaryListener() {
+        if (summaryRef && summaryCallback) {
+          try { summaryRef.off('value', summaryCallback); diagnostics.activeListeners = Math.max(0, diagnostics.activeListeners - 1); syncLog('listener detach summaries'); } catch (e) {}
+        }
+        summaryRef = null;
+        summaryCallback = null;
+      }
+
+      function detachActiveRoomListener() {
+        if (activeRoomRef && roomValueCallback) {
+          try { activeRoomRef.off('value', roomValueCallback); diagnostics.activeListeners = Math.max(0, diagnostics.activeListeners - 1); syncLog('listener detach room', currentRoomId); } catch (e) {}
+        }
+        roomValueCallback = null;
+      }
+
+      function cancelPresenceOnDisconnect() {
+        if (presenceOnDisconnect) {
+          try { presenceOnDisconnect.cancel(); } catch (e) {}
+          presenceOnDisconnect = null;
+        }
+      }
+
+      function attachSummaryListener(sessionId) {
+        if (!firebaseDb || !sessionId) return;
+        detachSummaryListener();
+        summaryRef = sessionRootRef(sessionId).child('roomSummaries');
+        summaryCallback = function (snap) {
+          const val = snap.val() || {};
+          allRoomsSummary = {};
+          ROOM_IDS.forEach(function (rid) {
+            const s = val[rid] || {};
+            allRoomsSummary[rid] = summaryToLobbyShape(rid, s);
+          });
+          renderLobbyRoomsGrid();
+        };
+        summaryRef.on('value', summaryCallback);
+        diagnostics.activeListeners += 1;
+        syncLog('listener attach summaries', sessionId);
+      }
+
+      function summaryToLobbyShape(roomId, s) {
+        return {
+          roomId: roomId,
+          meta: {
+            started: Boolean(s.started),
+            startedAt: 0,
+            phase: s.phase || 'lobby',
+            selectedStation: '',
+            activeStep: 1,
+            completedStation: ''
+          },
+          players: fakePlayersForCount(Number(s.playerCount) || 0),
+          roles: fakeRolesForCount(Number(s.claimedCount) || 0),
+          fields: createDefaultRoomData(roomId).fields,
+          updatedAt: Number(s.updatedAt) || 0,
+          _isSummary: true
+        };
+      }
+
+      function fakePlayersForCount(n) {
+        const o = {};
+        for (let i = 0; i < n; i++) o['sum_' + i] = { lastSeen: Date.now() };
+        return o;
+      }
+
+      function fakeRolesForCount(n) {
+        const o = {};
+        ROLES.slice(0, n).forEach(function (r, i) {
+          o[r.id] = { ownerId: 'sum_role_' + i, claimedAt: Date.now() };
         });
-        return init;
+        return o;
       }
 
-      function saveLocalRoomsStore(store) {
-        try {
-          localStorage.setItem(LOCAL_ROOMS_KEY, JSON.stringify(store));
-        } catch (e) {}
+      function publishRoomSummary(sessionId, roomId, roomData) {
+        if (!firebaseDb || !sessionId || !roomId || isSoloMode) return;
+        const playerCount = getActivePlayerIds(roomData).length;
+        const claimedCount = ROLES.filter(function (r) {
+          return roomData.roles && roomData.roles[r.id] && roomData.roles[r.id].ownerId;
+        }).length;
+        const payload = {
+          playerCount: playerCount,
+          started: Boolean(roomData.meta && roomData.meta.started),
+          phase: (roomData.meta && roomData.meta.phase) || 'lobby',
+          claimedCount: claimedCount,
+          updatedAt: serverTimestamp()
+        };
+        summaryPathRef(sessionId, roomId).update(payload).catch(function (err) {
+          diagnostics.lastErrorCode = (err && err.code) || 'summary-write-fail';
+          syncLog('write failure summary', diagnostics.lastErrorCode);
+        });
       }
 
-      function broadcastLocalUpdate(roomId) {
-        if (broadcastChannel) {
-          try {
-            broadcastChannel.postMessage({ type: 'room_update', roomId: roomId, sender: clientId });
-          } catch (e) {}
-        }
+      function establishPresence(sessionId, roomId) {
+        if (!firebaseDb || !authUid || !sessionId || !roomId) return Promise.resolve();
+        cancelPresenceOnDisconnect();
+        const pref = roomRef(sessionId, roomId).child('players/' + authUid);
+        presenceOnDisconnect = pref.onDisconnect();
+        return presenceOnDisconnect.remove().then(function () {
+          return pref.set({
+            lastSeen: serverTimestamp(),
+            joinedAt: serverTimestamp()
+          });
+        }).then(function () {
+          syncLog('presence established', roomId, HKParkCloud.shortUid(authUid));
+          clientId = authUid;
+        }).catch(function (err) {
+          diagnostics.lastErrorCode = (err && err.code) || 'presence-fail';
+          syncLog('presence fail', diagnostics.lastErrorCode);
+          throw err;
+        });
       }
 
-      function initLocalFallback() {
-        if (syncMode === 'local') return;
-        setSyncPill('local');
-        try {
-          if ('BroadcastChannel' in window && !broadcastChannel) {
-            broadcastChannel = new BroadcastChannel(CHANNEL_NAME);
-            broadcastChannel.onmessage = function (ev) {
-              if (ev.data && ev.data.type === 'room_update') {
-                refreshFromLocalStore();
-              }
-            };
+      function remountActiveRoomListener(reason) {
+        if (!firebaseDb || !currentSessionId || !currentRoomId || isSoloMode) return;
+        detachActiveRoomListener();
+        activeRoomRef = roomRef(currentSessionId, currentRoomId);
+        const sid = currentSessionId;
+        const rid = currentRoomId;
+        roomValueCallback = function (snap) {
+          const data = normalizeRoomData(rid, snap.val());
+          autoRestoreClaimedRolesIfNeeded(data);
+          handleRoomSnapshot(data);
+          publishRoomSummary(sid, rid, data);
+        };
+        activeRoomRef.on('value', roomValueCallback);
+        diagnostics.activeListeners += 1;
+        syncLog('listener attach room', rid, reason || '');
+        establishPresence(sid, rid).catch(function () {});
+      }
+
+      function ensureAnonymousAuth() {
+        return new Promise(function (resolve, reject) {
+          if (typeof firebase === 'undefined' || !firebase.auth) {
+            reject(new Error('auth-unavailable'));
+            return;
           }
-        } catch (e) {}
-
-        refreshFromLocalStore();
+          const auth = firebase.auth();
+          if (auth.currentUser) {
+            authUid = auth.currentUser.uid;
+            clientId = authUid;
+            resolve(authUid);
+            return;
+          }
+          auth.onAuthStateChanged(function (user) {
+            if (user) {
+              authUid = user.uid;
+              clientId = authUid;
+              resolve(authUid);
+            }
+          });
+          auth.signInAnonymously().catch(reject);
+        });
       }
 
-      window.addEventListener('storage', function (ev) {
-        if (ev.key === LOCAL_ROOMS_KEY && syncMode === 'local') {
-          refreshFromLocalStore();
+      function attachConnectedListener() {
+        if (!firebaseDb) return;
+        if (connectedRef && connectedCallback) {
+          try { connectedRef.off('value', connectedCallback); diagnostics.activeListeners = Math.max(0, diagnostics.activeListeners - 1); } catch (e) {}
         }
-      });
-
-      function refreshFromLocalStore() {
-        const store = loadLocalRoomsStore();
-        allRoomsSummary = {};
-        ROOM_IDS.forEach(function (rid) {
-          allRoomsSummary[rid] = normalizeRoomData(rid, store[rid]);
-        });
-        renderLobbyRoomsGrid();
-        if (currentRoomId && !isSoloMode) {
-          handleRoomSnapshot(allRoomsSummary[currentRoomId] || createDefaultRoomData(currentRoomId));
-        }
+        connectedRef = firebaseDb.ref('.info/connected');
+        connectedCallback = function (snap) {
+          const connected = snap.val() === true;
+          syncLog('.info/connected', connected);
+          if (connected) {
+            if (connectionState === 'connecting' || connectionState === 'reconnecting' || connectionState === 'offline-readonly') {
+              setConnectionState('online', 'info-connected');
+            } else if (connectionState !== 'solo-local' && connectionState !== 'fatal-error') {
+              setConnectionState('online', 'info-connected-keep');
+            }
+          } else {
+            if (connectionState === 'online') setConnectionState('reconnecting', 'info-disconnected');
+            else if (connectionState === 'connecting') {
+              /* stay connecting until timeout flips to offline-readonly */
+            } else if (connectionState !== 'solo-local' && connectionState !== 'fatal-error') {
+              setConnectionState('reconnecting', 'info-disconnected');
+            }
+          }
+        };
+        connectedRef.on('value', connectedCallback);
+        diagnostics.activeListeners += 1;
       }
 
       function initSyncEngine() {
-        const initStore = loadLocalRoomsStore();
         ROOM_IDS.forEach(function (rid) {
-          allRoomsSummary[rid] = normalizeRoomData(rid, initStore[rid]);
+          allRoomsSummary[rid] = createDefaultRoomData(rid);
         });
         renderLobbyRoomsGrid();
+        updateSyncChrome();
 
-        // 啟動統一 10 秒心跳（支援雲端與本機）
         if (!heartbeatTimer) {
           heartbeatTimer = setInterval(sendPresenceHeartbeat, HEARTBEAT_MS);
         }
 
         if (typeof firebase === 'undefined' || !firebase.initializeApp) {
-          initLocalFallback();
+          setConnectionState('fatal-error', 'firebase-sdk-missing');
+          showToast('無法載入 Firebase，請檢查網絡後重新整理。多人模式不可使用本機房間。', 5000);
           return;
         }
 
-        let settled = false;
-        const fallbackTimer = setTimeout(function () {
-          if (!settled) {
-            settled = true;
-            initLocalFallback();
+        try {
+          if (!firebase.apps.length) {
+            firebase.initializeApp(FIREBASE_WEB_CONFIG);
+          }
+          firebaseDb = firebase.database();
+        } catch (err) {
+          diagnostics.lastErrorCode = 'init-fail';
+          setConnectionState('fatal-error', 'init-exception');
+          showToast('Firebase 初始化失敗。請確認 Web App config。', 5000);
+          return;
+        }
+
+        attachConnectedListener();
+
+        const slowTimer = setTimeout(function () {
+          if (connectionState === 'connecting') {
+            setConnectionState('offline-readonly', 'connect-timeout-3.5s');
+            showToast('雲端連線較慢或失敗。多人操作已暫停，系統會持續重試，不會改用本機房間。', 5200);
           }
         }, 3500);
 
-        try {
-          const firebaseConfig = {
-            projectId: 'sppcs-cd51e',
-            databaseURL: 'https://sppcs-cd51e-default-rtdb.firebaseio.com'
-          };
-          if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
+        ensureAnonymousAuth().then(function () {
+          syncLog('auth uid', HKParkCloud.shortUid(authUid));
+          clearTimeout(slowTimer);
+          if (connectionState === 'connecting' || connectionState === 'offline-readonly' || connectionState === 'reconnecting') {
+            /* wait for .info/connected to flip online; if already connected, force online */
+            firebaseDb.ref('.info/connected').once('value').then(function (snap) {
+              if (snap.val() === true) setConnectionState('online', 'auth-ready-connected');
+            });
           }
-          firebaseDb = firebase.database();
+          const urlSession = getSessionIdFromUrl();
+          const stored = loadStoredSessionId();
+          if (urlSession) {
+            adoptSession(urlSession, { fromUrl: true });
+          } else if (stored) {
+            adoptSession(stored, { fromStorage: true });
+          }
+          flushCloudReadyCallbacks();
+          applyClassroomRoomDeepLinkOnce();
+        }).catch(function (err) {
+          diagnostics.lastErrorCode = (err && err.code) || 'auth-fail';
+          setConnectionState('fatal-error', 'anonymous-auth-failed');
+          showToast('匿名登入失敗。請在 Firebase Console 啟用 Anonymous Authentication，並填妥 Web config。', 6000);
+          syncLog('auth failure', diagnostics.lastErrorCode);
+        });
 
-          lobbyRoomsRef = firebaseDb.ref('game_1/rooms');
-          lobbyRoomsRef.on(
-            'value',
-            function (snap) {
-              if (!settled) {
-                settled = true;
-                clearTimeout(fallbackTimer);
-                setSyncPill('cloud');
+        document.addEventListener('visibilitychange', onVisibilityResume);
+        window.addEventListener('pageshow', onVisibilityResume);
+      }
+
+      function onVisibilityResume() {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        if (isSoloMode) return;
+        syncLog('visibility resume');
+        if (firebaseDb) {
+          firebaseDb.ref('.info/connected').once('value').then(function (snap) {
+            if (snap.val() === true) {
+              if (connectionState !== 'online') setConnectionState('online', 'visibility-resume');
+              if (currentSessionId && currentRoomId) {
+                remountActiveRoomListener('visibility');
               }
-              const val = snap.val() || {};
-              allRoomsSummary = {};
-              ROOM_IDS.forEach(function (rid) {
-                allRoomsSummary[rid] = normalizeRoomData(rid, val[rid]);
-              });
-              renderLobbyRoomsGrid();
-            },
-            function () {
-              if (!settled) {
-                settled = true;
-                clearTimeout(fallbackTimer);
-              }
-              initLocalFallback();
+            } else if (connectionState === 'online') {
+              setConnectionState('reconnecting', 'visibility-offline');
             }
-          );
-        } catch (err) {
-          clearTimeout(fallbackTimer);
-          settled = true;
-          initLocalFallback();
+          }).catch(function () {});
         }
+      }
+
+      function loadStoredSessionId() {
+        try { return sessionStorage.getItem('hk_park_session_id_v1') || ''; } catch (e) { return ''; }
+      }
+
+      function storeSessionId(sessionId) {
+        try {
+          if (sessionId) sessionStorage.setItem('hk_park_session_id_v1', sessionId);
+          else sessionStorage.removeItem('hk_park_session_id_v1');
+        } catch (e) {}
+      }
+
+      function getSessionIdFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const s = String(params.get('session') || '').trim().toUpperCase();
+          if (/^[A-Z0-9_-]{6,32}$/.test(s)) return s;
+        } catch (e) {}
+        return null;
+      }
+
+      function setSessionRoomQueryInUrl(sessionId, roomId) {
+        try {
+          const url = new URL(window.location.href);
+          if (sessionId) url.searchParams.set('session', sessionId);
+          else url.searchParams.delete('session');
+          if (roomId) url.searchParams.set('room', roomId);
+          else url.searchParams.delete('room');
+          window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+      }
+
+      function isTeacher() {
+        return Boolean(authUid && teacherUidForSession && authUid === teacherUidForSession);
+      }
+
+      function adoptSession(sessionId, opts) {
+        opts = opts || {};
+        currentSessionId = sessionId;
+        storeSessionId(sessionId);
+        setSessionRoomQueryInUrl(sessionId, getRoomIdFromUrl());
+        syncLog('adopt session', sessionId, opts);
+        sessionRootRef(sessionId).child('meta').once('value').then(function (snap) {
+          const meta = snap.val();
+          if (!meta) {
+            showToast('找不到此課堂碼，請請老師重新建立 Session。', 4200);
+            return;
+          }
+          teacherUidForSession = meta.teacherUid || null;
+          updateTeacherUi();
+          if (!currentRoomId) attachSummaryListener(sessionId);
+          updateSyncChrome();
+        }).catch(function (err) {
+          diagnostics.lastErrorCode = (err && err.code) || 'session-meta-fail';
+          showToast('讀取課堂資料失敗：' + diagnostics.lastErrorCode, 4000);
+        });
+      }
+
+      function updateTeacherUi() {
+        const resetBtn = $('btnResetRoom');
+        if (resetBtn) resetBtn.style.display = isTeacher() ? '' : 'none';
+        const createBtn = $('btnCreateSession');
+        if (createBtn) createBtn.textContent = currentSessionId ? ('✅ 課堂碼 ' + currentSessionId) : '🎓 建立課堂 Session';
+      }
+
+      function createTeacherSession() {
+        if (cloudWritesBlocked() && connectionState !== 'online') {
+          showToast('雲端尚未連線，無法建立課堂。', 3200);
+          return;
+        }
+        if (isActionLocked('createSession')) return;
+        setActionLock('createSession', true);
+        whenCloudReady(function () {
+          ensureAnonymousAuth().then(function () {
+            const sid = (window.HKParkCloud ? HKParkCloud.makeSessionId() : ('CLS' + Date.now().toString(36))).toUpperCase();
+            const meta = {
+              createdAt: serverTimestamp(),
+              createdBy: authUid,
+              teacherUid: authUid,
+              status: 'active',
+              title: 'HKPark',
+              updatedAt: serverTimestamp()
+            };
+            const updates = {};
+            updates['sessions/' + sid + '/meta'] = meta;
+            ROOM_IDS.forEach(function (rid) {
+              updates['sessions/' + sid + '/roomSummaries/' + rid] = {
+                playerCount: 0,
+                started: false,
+                phase: 'lobby',
+                claimedCount: 0,
+                updatedAt: serverTimestamp()
+              };
+              updates['sessions/' + sid + '/rooms/' + rid] = serializeRoomForCloud(createDefaultRoomData(rid));
+            });
+            return firebaseDb.ref().update(updates).then(function () {
+              teacherUidForSession = authUid;
+              adoptSession(sid, { created: true });
+              attachSummaryListener(sid);
+              showToast('已建立課堂 Session：' + sid + '。請開啟 QR 課堂分組讓學生掃碼。', 5200);
+              syncLog('session created', sid);
+            });
+          }).catch(function (err) {
+            diagnostics.lastErrorCode = (err && err.code) || 'create-session-fail';
+            showToast('建立課堂失敗：' + diagnostics.lastErrorCode, 4200);
+          }).then(function () {
+            setActionLock('createSession', false);
+            updateTeacherUi();
+          });
+        });
       }
 
       function sendPresenceHeartbeat() {
         if (!currentRoomId || isSoloMode) return;
-        const now = Date.now();
-        if (syncMode === 'cloud' && firebaseDb) {
-          try {
-            firebaseDb.ref('game_1/rooms/' + currentRoomId + '/players/' + clientId).update({ lastSeen: now }).catch(function () {});
-          } catch (e) {}
-        } else {
-          const store = loadLocalRoomsStore();
-          const rm = normalizeRoomData(currentRoomId, store[currentRoomId]);
-          rm.players[clientId] = { lastSeen: now };
-          store[currentRoomId] = rm;
-          saveLocalRoomsStore(store);
-          broadcastLocalUpdate(currentRoomId);
-          refreshFromLocalStore();
-        }
+        if (!isMultiplayerWritable()) return;
+        try {
+          roomRef(currentSessionId, currentRoomId).child('players/' + authUid)
+            .update({ lastSeen: serverTimestamp() })
+            .catch(function (err) {
+              diagnostics.lastErrorCode = (err && err.code) || 'heartbeat-fail';
+              syncLog('write failure heartbeat', diagnostics.lastErrorCode);
+            });
+        } catch (e) {}
       }
 
       function applyFlatUpdates(target, flatMap) {
@@ -2936,23 +3485,9 @@
             cur = cur[parts[i]];
           }
           const lastKey = parts[parts.length - 1];
-          if (flatMap[path] === null) {
-            delete cur[lastKey];
-          } else {
-            cur[lastKey] = flatMap[path];
-          }
+          if (flatMap[path] === null) delete cur[lastKey];
+          else cur[lastKey] = flatMap[path];
         });
-      }
-
-      function updateLocalRoomAtomic(roomId, updatesObj) {
-        const store = loadLocalRoomsStore();
-        const rm = normalizeRoomData(roomId, store[roomId]);
-        applyFlatUpdates(rm, updatesObj);
-        rm.updatedAt = Date.now();
-        store[roomId] = rm;
-        saveLocalRoomsStore(store);
-        broadcastLocalUpdate(roomId);
-        refreshFromLocalStore();
       }
 
       function updateRoomAtomic(updatesObj) {
@@ -2964,101 +3499,86 @@
           return;
         }
 
-        // 先樂觀更新本機記憶體，確保點擊操作永不卡死
-        if (currentRoomData) {
-          applyFlatUpdates(currentRoomData, updatesObj);
+        if (cloudWritesBlocked()) {
+          showToast('雲端尚未就緒，此操作已暫停。請稍候重試。', 2800);
+          syncLog('write blocked', connectionState, Object.keys(updatesObj || {}));
+          return;
         }
 
-        if (syncMode === 'cloud' && firebaseDb) {
-          try {
-            const payload = Object.assign({}, updatesObj, { updatedAt: Date.now() });
-            firebaseDb.ref('game_1/rooms/' + currentRoomId).update(payload).catch(function () {
-              initLocalFallback();
-              updateLocalRoomAtomic(currentRoomId, updatesObj);
-            });
-          } catch (e) {
-            initLocalFallback();
-            updateLocalRoomAtomic(currentRoomId, updatesObj);
-          }
-        } else {
-          updateLocalRoomAtomic(currentRoomId, updatesObj);
+        if (currentRoomData) applyFlatUpdates(currentRoomData, updatesObj);
+
+        if (!firebaseDb || !currentSessionId) {
+          showToast('尚未加入課堂 Session，無法寫入。', 3000);
+          return;
         }
+
+        const payload = Object.assign({}, updatesObj, { updatedAt: serverTimestamp() });
+        bumpPendingWrites(1);
+        syncLog('write queued meta/atomic', Object.keys(updatesObj || {}));
+        roomRef(currentSessionId, currentRoomId).update(payload).then(function () {
+          bumpPendingWrites(-1);
+          diagnostics.lastSuccessfulWriteAt = Date.now();
+          syncLog('write success atomic');
+          if (currentRoomData) publishRoomSummary(currentSessionId, currentRoomId, currentRoomData);
+        }).catch(function (err) {
+          bumpPendingWrites(-1);
+          diagnostics.lastErrorCode = (err && err.code) || 'atomic-fail';
+          syncLog('write failure atomic', diagnostics.lastErrorCode);
+          showToast('寫入失敗：' + diagnostics.lastErrorCode + '（不會改用本機房間）', 4200);
+          if (connectionState === 'online') setConnectionState('reconnecting', 'atomic-write-fail');
+        });
       }
 
       /* ========================================================================
-         6. 進出房間、3–4人防死鎖認領邏輯 & 全隊出發
+         6. 進出房間、Transaction 角色認領、出發與教師重置
          ======================================================================== */
       function joinRoom(roomId, options) {
         const opts = options || {};
         joinedViaRoomQuery = Boolean(opts.fromDeepLink);
+        if (ROOM_IDS.indexOf(roomId) < 0) {
+          showToast('房間號碼無效。', 2500);
+          return;
+        }
+
+        if (!isSoloMode && cloudWritesBlocked() && connectionState !== 'online') {
+          showToast('正在連接雲端，暫時無法加入房間。', 3200);
+          return;
+        }
+
+        if (!currentSessionId && !isSoloMode) {
+          const urlSession = getSessionIdFromUrl() || loadStoredSessionId();
+          if (urlSession) currentSessionId = urlSession;
+        }
+        if (!currentSessionId && !isSoloMode) {
+          showToast('請先掃描老師 QR（含 session）或請老師建立課堂 Session。', 4500);
+          return;
+        }
+
         isSoloMode = false;
         userManuallyInLobby = false;
         leaveRoomQuietly();
         currentRoomId = roomId;
         localAssistUnlocked = { move: false, obsOverall: false, obsDetail: false, feeling: false };
+        hasAttemptedRestoreForRoom = '';
 
         $('lobbyRoomPicker').style.display = 'none';
         $('lobbyRoleRoom').style.display = 'block';
         $('currentGroupTitleHeading').textContent = getGroupDisplayTitle(roomId);
         setQrDeepLinkBannerVisible(joinedViaRoomQuery);
+        setSessionRoomQueryInUrl(currentSessionId, roomId);
+        detachSummaryListener();
+        updateTeacherUi();
 
-        const now = Date.now();
-        if (syncMode === 'cloud' && firebaseDb) {
-          activeRoomRef = firebaseDb.ref('game_1/rooms/' + roomId);
-          const myPlayerRef = activeRoomRef.child('players/' + clientId);
-          try {
-            myPlayerRef.onDisconnect().remove();
-            myPlayerRef.set({ lastSeen: now }).catch(function () {
-              initLocalFallback();
-              joinLocalRoom(roomId);
-            });
-          } catch (e) {
-            initLocalFallback();
-            joinLocalRoom(roomId);
+        whenCloudReady(function () {
+          if (connectionState !== 'online') {
+            showToast('雲端未連線，已暫停加入。系統會在恢復後自動重試。', 3600);
             return;
           }
-
-          activeRoomRef.on('value', function (snap) {
-            const data = normalizeRoomData(roomId, snap.val());
-            autoRestoreClaimedRolesIfNeeded(data);
-            handleRoomSnapshot(data);
-          });
-        } else {
-          joinLocalRoom(roomId);
-        }
-      }
-
-      function joinLocalRoom(roomId) {
-        const store = loadLocalRoomsStore();
-        const rm = normalizeRoomData(roomId, store[roomId]);
-        rm.players[clientId] = { lastSeen: Date.now() };
-        store[roomId] = rm;
-        saveLocalRoomsStore(store);
-        broadcastLocalUpdate(roomId);
-        autoRestoreClaimedRolesIfNeeded(rm);
-        refreshFromLocalStore();
-      }
-
-      /* 若玩家斷線重連，自動嘗試恢復 sessionStorage 中先前認領且目前空缺的角色 */
-      let hasAttemptedRestoreForRoom = '';
-      function autoRestoreClaimedRolesIfNeeded(data) {
-        if (!data || !currentRoomId || hasAttemptedRestoreForRoom === currentRoomId) return;
-        hasAttemptedRestoreForRoom = currentRoomId;
-        const remembered = getSessionRoleMemory(currentRoomId);
-        if (!remembered.length) return;
-
-        const updates = {};
-        let changed = false;
-        remembered.forEach(function (rid) {
-          const existing = data.roles && data.roles[rid];
-          if (!existing || !existing.ownerId) {
-            updates['roles/' + rid] = { ownerId: clientId, claimedAt: Date.now() };
-            changed = true;
-          }
+          remountActiveRoomListener('join');
+          showToast(joinedViaRoomQuery
+            ? ('已自動加入「' + getGroupDisplayTitle(roomId) + '」，請認領角色！')
+            : ('已加入「' + getGroupDisplayTitle(roomId) + '」'), 3000);
         });
-        if (changed) {
-          updateRoomAtomic(updates);
-        }
       }
 
       function leaveRoomQuietly() {
@@ -3070,39 +3590,31 @@
           currentRoomId = null;
           currentRoomData = null;
           hasAttemptedRestoreForRoom = '';
+          setConnectionState(firebaseDb && authUid ? (connectionState === 'solo-local' ? 'online' : connectionState) : connectionState, 'leave-solo');
+          if (connectionState === 'solo-local') setConnectionState(authUid ? 'online' : 'connecting', 'leave-solo');
           updateFloatingRoleBadge();
           return;
         }
 
         const oldRoomId = currentRoomId;
-        if (syncMode === 'cloud' && activeRoomRef) {
-          try {
-            activeRoomRef.off();
-            activeRoomRef.child('players/' + clientId).remove();
-            if (currentRoomData && currentRoomData.roles) {
-              Object.keys(currentRoomData.roles).forEach(function (rk) {
-                if (currentRoomData.roles[rk] && currentRoomData.roles[rk].ownerId === clientId) {
-                  activeRoomRef.child('roles/' + rk).remove();
-                }
-              });
-            }
-          } catch (e) {}
-          activeRoomRef = null;
-        } else {
-          const store = loadLocalRoomsStore();
-          if (store[oldRoomId]) {
-            const rm = store[oldRoomId];
-            if (rm.players) delete rm.players[clientId];
-            if (rm.roles) {
-              Object.keys(rm.roles).forEach(function (rk) {
-                if (rm.roles[rk] && rm.roles[rk].ownerId === clientId) {
-                  delete rm.roles[rk];
-                }
-              });
-            }
-            saveLocalRoomsStore(store);
-            broadcastLocalUpdate(oldRoomId);
-          }
+        const oldSession = currentSessionId;
+        cancelPresenceOnDisconnect();
+        detachActiveRoomListener();
+        activeRoomRef = null;
+
+        if (firebaseDb && oldSession && authUid && connectionState === 'online') {
+          const pref = roomRef(oldSession, oldRoomId).child('players/' + authUid);
+          pref.remove().catch(function () {});
+          // 僅在仍屬自己時釋放角色，避免誤刪他人重認領
+          ROLES.forEach(function (r) {
+            const roleNode = roomRef(oldSession, oldRoomId).child('roles/' + r.id);
+            roleNode.transaction(function (cur) {
+              if (!cur) return null;
+              if (cur.ownerId === authUid) return null;
+              return cur;
+            }).catch(function () {});
+          });
+          syncLog('presence removed', oldRoomId);
         }
 
         currentRoomId = null;
@@ -3111,112 +3623,151 @@
         renderedStepNum = null;
         hasAttemptedRestoreForRoom = '';
         updateFloatingRoleBadge();
+        if (oldSession && connectionState === 'online') attachSummaryListener(oldSession);
       }
 
       window.addEventListener('beforeunload', function () {
         flushAllFieldSyncs();
-        if (syncMode === 'local' && currentRoomId && !isSoloMode) {
-          const store = loadLocalRoomsStore();
-          const rm = store[currentRoomId];
-          if (rm && rm.players) {
-            delete rm.players[clientId];
-            saveLocalRoomsStore(store);
-            broadcastLocalUpdate(currentRoomId);
-          }
-        }
       });
 
-      /* 核心修復：3–4 人智慧認領與兼任邏輯（徹底解決 3 人小組無法認滿 4 個角色的死鎖） */
+      let hasAttemptedRestoreForRoom = '';
+      function autoRestoreClaimedRolesIfNeeded(data) {
+        if (!data || !currentRoomId || !authUid || hasAttemptedRestoreForRoom === currentRoomId) return;
+        if (!isMultiplayerWritable()) return;
+        hasAttemptedRestoreForRoom = currentRoomId;
+        const remembered = getSessionRoleMemory(currentSessionId + ':' + currentRoomId);
+        if (!remembered.length) return;
+        remembered.forEach(function (rid) {
+          claimRoleWithTransaction(rid, { restore: true });
+        });
+      }
+
       function toggleClaimRole(roleId) {
         if (!currentRoomData) return;
+        if (isActionLocked('claim:' + roleId)) return;
         flushAllFieldSyncs();
 
         if (isSoloMode) {
           showToast('老師單機試玩模式已自動擁有全部 4 個角色喔！');
           return;
         }
+        if (cloudWritesBlocked()) {
+          showToast('正在重新連接雲端，暫時無法認領角色。', 3200);
+          return;
+        }
 
         const rolesState = currentRoomData.roles || {};
         const existing = rolesState[roleId];
-
-        // 1. 已被隊友認領
-        if (existing && existing.ownerId && existing.ownerId !== clientId) {
+        if (existing && existing.ownerId && existing.ownerId !== authUid) {
           showToast('這個角色已被隊友認領了喔！請選其他空缺角色。');
           return;
         }
-
-        // 2. 自己已認領 -> 取消認領
-        if (existing && existing.ownerId === clientId) {
-          const upd = {};
-          upd['roles/' + roleId] = null;
-          if (syncMode === 'cloud' && activeRoomRef) {
-            try { activeRoomRef.child('roles/' + roleId).onDisconnect().cancel(); } catch (e) {}
-          }
-          updateRoomAtomic(upd);
-          const nextMine = getMyClaimedRoles().filter(function (r) { return r !== roleId; });
-          saveSessionRoleMemory(currentRoomId, nextMine);
-          renderLobbyRoomDetails();
-          if ($('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
-          showToast('已取消認領此角色。');
+        if (existing && existing.ownerId === authUid) {
+          releaseRoleWithTransaction(roleId);
           return;
         }
+        claimRoleWithTransaction(roleId, {});
+      }
 
-        // 3. 點擊未認領角色：判斷是「首次認領」、「切換角色」還是「3人小組兼任」
-        const myCurrentRoles = getMyClaimedRoles();
-        const activePids = getActivePlayerIds(currentRoomData);
-
-        // 檢查是否所有在線玩家都已經至少持有 1 個角色
-        const everyoneHasAtLeastOne = activePids.length > 0 && activePids.every(function (pid) {
-          return ROLES.some(function (r) {
-            return rolesState[r.id] && rolesState[r.id].ownerId === pid;
+      function claimRoleWithTransaction(roleId, opts) {
+        opts = opts || {};
+        if (!firebaseDb || !currentSessionId || !currentRoomId || !authUid) return;
+        setActionLock('claim:' + roleId, true);
+        const rolesRef = roomRef(currentSessionId, currentRoomId).child('roles');
+        syncLog('transaction start claim', roleId);
+        rolesRef.transaction(function (roles) {
+          roles = roles || {};
+          const myRoles = Object.keys(roles).filter(function (k) {
+            return roles[k] && roles[k].ownerId === authUid;
           });
-        });
-
-        const updates = {};
-        let isDualRole = false;
-
-        if (myCurrentRoles.length === 0) {
-          updates['roles/' + roleId] = { ownerId: clientId, claimedAt: Date.now() };
-        } else if (myCurrentRoles.length === 1) {
-          if (everyoneHasAtLeastOne && activePids.length < 4) {
-            updates['roles/' + roleId] = { ownerId: clientId, claimedAt: Date.now() };
-            isDualRole = true;
-          } else {
-            const oldRoleId = myCurrentRoles[0];
-            updates['roles/' + oldRoleId] = null;
-            updates['roles/' + roleId] = { ownerId: clientId, claimedAt: Date.now() };
-            if (syncMode === 'cloud' && activeRoomRef) {
-              try { activeRoomRef.child('roles/' + oldRoleId).onDisconnect().cancel(); } catch (e) {}
-            }
+          const target = roles[roleId];
+          if (target && target.ownerId && target.ownerId !== authUid) {
+            return; // abort
           }
-        } else {
-          showToast('你已兼任 2 個角色，請先點擊取消其中 1 個再重新選擇。');
-          return;
-        }
+          if (target && target.ownerId === authUid) {
+            return roles; // already mine
+          }
 
-        if (syncMode === 'cloud' && activeRoomRef) {
-          try { activeRoomRef.child('roles/' + roleId).onDisconnect().remove(); } catch (e) {}
-        }
+          const activePids = getActivePlayerIds(currentRoomData);
+          const everyoneHasAtLeastOne = activePids.length > 0 && activePids.every(function (pid) {
+            return Object.keys(roles).some(function (k) { return roles[k] && roles[k].ownerId === pid; });
+          });
 
-        updateRoomAtomic(updates);
+          if (myRoles.length === 0) {
+            roles[roleId] = { ownerId: authUid, claimedAt: serverTimestamp() };
+            return roles;
+          }
+          if (myRoles.length === 1) {
+            if (everyoneHasAtLeastOne && activePids.length < 4) {
+              roles[roleId] = { ownerId: authUid, claimedAt: serverTimestamp() };
+              return roles;
+            }
+            const oldRoleId = myRoles[0];
+            delete roles[oldRoleId];
+            roles[roleId] = { ownerId: authUid, claimedAt: serverTimestamp() };
+            return roles;
+          }
+          return; // already 2 roles
+        }).then(function (result) {
+          setActionLock('claim:' + roleId, false);
+          if (!result.committed) {
+            syncLog('transaction abort claim', roleId);
+            if (!opts.restore) showToast('角色剛被其他同學認領，請選另一個', 3600);
+            return;
+          }
+          syncLog('transaction success claim', roleId);
+          const roles = result.snapshot.val() || {};
+          const mine = Object.keys(roles).filter(function (k) { return roles[k] && roles[k].ownerId === authUid; });
+          saveSessionRoleMemory(currentSessionId + ':' + currentRoomId, mine);
+          if (currentRoomData) currentRoomData.roles = roles;
+          renderLobbyRoomDetails();
+          if ($('modalRoleSwitch') && $('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
+          if (!opts.restore) {
+            showToast(mine.length > 1 ? '✅ 已成功兼任第 2 個角色！' : '✅ 已認領角色', 2800);
+          }
+          if (currentRoomData) publishRoomSummary(currentSessionId, currentRoomId, currentRoomData);
+        }).catch(function (err) {
+          setActionLock('claim:' + roleId, false);
+          diagnostics.lastErrorCode = (err && err.code) || 'claim-tx-fail';
+          syncLog('transaction failure claim', diagnostics.lastErrorCode);
+          showToast('認領失敗：' + diagnostics.lastErrorCode, 3600);
+        });
+      }
 
-        const updatedMine = isDualRole ? myCurrentRoles.concat([roleId]) : [roleId];
-        saveSessionRoleMemory(currentRoomId, updatedMine);
-
-        renderLobbyRoomDetails();
-        if ($('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
-        if (isDualRole) {
-          showToast('✅ 已成功兼任第 2 個角色！集齊 4 個角色即可出發！');
-        }
+      function releaseRoleWithTransaction(roleId) {
+        if (!firebaseDb || !currentSessionId || !currentRoomId || !authUid) return;
+        setActionLock('claim:' + roleId, true);
+        const roleNode = roomRef(currentSessionId, currentRoomId).child('roles/' + roleId);
+        roleNode.transaction(function (cur) {
+          if (!cur) return null;
+          if (cur.ownerId !== authUid) return; // abort — someone else owns
+          return null;
+        }).then(function (result) {
+          setActionLock('claim:' + roleId, false);
+          if (!result.committed) {
+            showToast('無法取消：角色狀態已變更。', 3000);
+            return;
+          }
+          const nextMine = getMyClaimedRoles().filter(function (r) { return r !== roleId; });
+          saveSessionRoleMemory(currentSessionId + ':' + currentRoomId, nextMine);
+          showToast('已取消認領此角色。');
+          renderLobbyRoomDetails();
+          if ($('modalRoleSwitch') && $('modalRoleSwitch').classList.contains('open')) renderRolesGridInto('modalRolesGrid');
+        }).catch(function (err) {
+          setActionLock('claim:' + roleId, false);
+          diagnostics.lastErrorCode = (err && err.code) || 'release-fail';
+          showToast('取消認領失敗：' + diagnostics.lastErrorCode, 3200);
+        });
       }
 
       function getMyClaimedRoles() {
         if (!currentRoomData) return [];
         if (isSoloMode) return ROLES.map(function (r) { return r.id; });
         const list = [];
+        const uid = authUid || clientId;
         ROLES.forEach(function (r) {
           const claim = currentRoomData.roles && currentRoomData.roles[r.id];
-          if (claim && claim.ownerId === clientId) list.push(r.id);
+          if (claim && claim.ownerId === uid) list.push(r.id);
         });
         return list;
       }
@@ -3227,77 +3778,102 @@
         const roleObj = ROLES.find(function (r) { return r.fieldId === fieldId; });
         if (!roleObj || !currentRoomData) return false;
         const claim = currentRoomData.roles && currentRoomData.roles[roleObj.id];
-        return Boolean(claim && claim.ownerId === clientId);
+        return Boolean(claim && claim.ownerId === (authUid || clientId));
       }
 
-      /* 核心修復：「🚀 全隊出發（開始遊戲）」點擊處理（絕不靜默失敗） */
       function handleLaunchExpeditionClick() {
         if (!currentRoomData) return;
+        if (isActionLocked('launch')) return;
+        if (!isSoloMode && cloudWritesBlocked()) {
+          showToast('正在重新連接雲端，暫時無法出發。', 3200);
+          return;
+        }
 
         const activePids = getActivePlayerIds(currentRoomData);
         const playerCount = activePids.length;
         const missingRoles = ROLES.filter(function (r) {
           return !(currentRoomData.roles && currentRoomData.roles[r.id] && currentRoomData.roles[r.id].ownerId);
         });
-
         const reasons = [];
-        if (playerCount < 3) {
-          reasons.push('目前在線 ' + playerCount + ' 人，需至少 3 人');
-        }
+        if (playerCount < 3) reasons.push('目前在線 ' + playerCount + ' 人，需至少 3 人');
         if (missingRoles.length > 0) {
-          const names = missingRoles.map(function (r) { return '「' + r.num + '」'; }).join('、');
-          reasons.push('尚欠 ' + names + ' 未認領');
+          reasons.push('尚欠 ' + missingRoles.map(function (r) { return '「' + r.num + '」'; }).join('、') + ' 未認領');
         }
-
-        if (reasons.length > 0) {
+        if (reasons.length) {
           showToast('⏳ 尚未能出發：' + reasons.join('；'), 4200);
           return;
         }
 
-        userManuallyInLobby = false;
-        playBirdChirpSFX();
-        const launchUpdates = {
-          'meta/started': true,
-          'meta/startedAt': Date.now(),
-          'meta/phase': 'map'
-        };
-        updateRoomAtomic(launchUpdates);
+        if (isSoloMode) {
+          userManuallyInLobby = false;
+          playBirdChirpSFX();
+          currentRoomData.meta.started = true;
+          currentRoomData.meta.phase = 'map';
+          switchView('map');
+          renderMapView();
+          showToast('🚀 全隊出發！歡迎來到香港公園水彩地圖！');
+          return;
+        }
 
-        currentRoomData.meta.started = true;
-        currentRoomData.meta.phase = 'map';
-        switchView('map');
-        renderMapView();
-        showToast('🚀 全隊出發！歡迎來到香港公園水彩地圖！');
+        setActionLock('launch', true);
+        const metaRef = roomRef(currentSessionId, currentRoomId).child('meta');
+        syncLog('transaction start launch');
+        metaRef.transaction(function (meta) {
+          meta = meta || {};
+          if (meta.started) return meta;
+          meta.started = true;
+          meta.startedAt = serverTimestamp();
+          meta.phase = 'map';
+          meta.revision = (Number(meta.revision) || 0) + 1;
+          return meta;
+        }).then(function (result) {
+          setActionLock('launch', false);
+          if (!result.committed) {
+            showToast('出發狀態更新失敗，請重試。', 3000);
+            return;
+          }
+          syncLog('transaction success launch / activeStep change map');
+          userManuallyInLobby = false;
+          playBirdChirpSFX();
+          showToast('🚀 全隊出發！歡迎來到香港公園水彩地圖！');
+        }).catch(function (err) {
+          setActionLock('launch', false);
+          diagnostics.lastErrorCode = (err && err.code) || 'launch-fail';
+          showToast('出發失敗：' + diagnostics.lastErrorCode, 3600);
+        });
       }
 
       function resetCurrentRoom() {
         if (!currentRoomId || isSoloMode) return;
+        if (!isTeacher()) {
+          showToast('只有建立本課堂的老師可以重置房間。', 3600);
+          return;
+        }
+        if (cloudWritesBlocked()) {
+          showToast('同步中斷期間禁止重置房間。', 3200);
+          return;
+        }
         showCustomConfirm(
-          '🔄 重置房間（開新一局）',
-          '確定要清空 ' + getGroupDisplayTitle(currentRoomId) + ' 的出發狀態、角色認領與寫作內容，重新開始新一局嗎？',
+          '🔄 重置房間（教師專用）',
+          '確定重置？課堂 Session：' + currentSessionId + '／房間：' + getGroupDisplayTitle(currentRoomId) + '。將清空角色與寫作內容。',
           function () {
+            if (isActionLocked('reset')) return;
+            setActionLock('reset', true);
             const fresh = createDefaultRoomData(currentRoomId);
-            fresh.players[clientId] = { lastSeen: Date.now() };
-            saveSessionRoleMemory(currentRoomId, []);
-            userManuallyInLobby = true;
-
-            if (syncMode === 'cloud' && firebaseDb) {
-              firebaseDb.ref('game_1/rooms/' + currentRoomId).set(fresh).catch(function () {
-                initLocalFallback();
-                const store = loadLocalRoomsStore();
-                store[currentRoomId] = fresh;
-                saveLocalRoomsStore(store);
-                broadcastLocalUpdate(currentRoomId);
-                refreshFromLocalStore();
-              });
-            } else {
-              const store = loadLocalRoomsStore();
-              store[currentRoomId] = fresh;
-              saveLocalRoomsStore(store);
-              broadcastLocalUpdate(currentRoomId);
-              refreshFromLocalStore();
-            }
-            showToast('✅ 房間已重置，可以重新認領角色開新一局！');
+            roomRef(currentSessionId, currentRoomId).set(serializeRoomForCloud(fresh)).then(function () {
+              return establishPresence(currentSessionId, currentRoomId);
+            }).then(function () {
+              saveSessionRoleMemory(currentSessionId + ':' + currentRoomId, []);
+              userManuallyInLobby = true;
+              publishRoomSummary(currentSessionId, currentRoomId, fresh);
+              showToast('✅ 房間已重置（教師操作成功）', 3200);
+              syncLog('room reset', currentRoomId);
+            }).catch(function (err) {
+              diagnostics.lastErrorCode = (err && err.code) || 'reset-fail';
+              showToast('重置失敗：' + diagnostics.lastErrorCode, 3600);
+            }).then(function () {
+              setActionLock('reset', false);
+            });
           }
         );
       }
@@ -3305,21 +3881,148 @@
       function startTeacherSoloMode() {
         leaveRoomQuietly();
         isSoloMode = true;
+        setConnectionState('solo-local', 'teacher-solo');
         userManuallyInLobby = false;
         currentRoomId = 'SOLO';
         currentRoomData = createDefaultRoomData('SOLO');
         currentRoomData.meta.started = true;
         currentRoomData.meta.startedAt = Date.now();
         currentRoomData.meta.phase = 'map';
-        currentRoomData.players[clientId] = { lastSeen: Date.now() };
+        currentRoomData.players[authUid || clientId] = { lastSeen: Date.now() };
         ROLES.forEach(function (r) {
-          currentRoomData.roles[r.id] = { ownerId: clientId, claimedAt: Date.now() };
+          currentRoomData.roles[r.id] = { ownerId: authUid || clientId, claimedAt: Date.now() };
         });
         playBirdChirpSFX();
         showToast('🧪 已進入老師單機試玩模式，已解鎖全部 4 個角色！');
         handleRoomSnapshot(currentRoomData);
       }
 
+      function advanceActiveStep(targetStep, reason) {
+        targetStep = Number(targetStep);
+        if (!currentRoomData) return;
+        if (!isSoloMode && cloudWritesBlocked()) {
+          showToast('正在重新連接雲端，暫時無法切換步驟。', 3200);
+          return;
+        }
+        const current = Number(currentRoomData.meta.activeStep) || 1;
+        if (targetStep < current) {
+          // 允許返回已完成步驟
+        } else if (targetStep > current) {
+          const gate = validateStepGate(targetStep);
+          if (!gate.ok) {
+            showToast(gate.message, 4500);
+            return;
+          }
+        } else {
+          return;
+        }
+
+        if (isSoloMode) {
+          currentRoomData.meta.activeStep = targetStep;
+          handleRoomSnapshot(currentRoomData);
+          return;
+        }
+
+        if (isActionLocked('step')) return;
+        setActionLock('step', true);
+        const metaRef = roomRef(currentSessionId, currentRoomId).child('meta');
+        metaRef.transaction(function (meta) {
+          meta = meta || {};
+          const serverStep = Number(meta.activeStep) || 1;
+          if (targetStep < serverStep) {
+            meta.activeStep = targetStep;
+            meta.revision = (Number(meta.revision) || 0) + 1;
+            return meta;
+          }
+          if (targetStep === serverStep + 1 || targetStep === serverStep) {
+            meta.activeStep = targetStep;
+            meta.revision = (Number(meta.revision) || 0) + 1;
+            return meta;
+          }
+          if (targetStep > serverStep + 1) return; // skip illegal jump
+          if (targetStep < serverStep) {
+            meta.activeStep = targetStep;
+            meta.revision = (Number(meta.revision) || 0) + 1;
+            return meta;
+          }
+          return meta;
+        }).then(function (result) {
+          setActionLock('step', false);
+          if (!result.committed) {
+            showToast('步驟更新未成功（可能已被隊友更新或未通過驗證）。', 3600);
+            syncLog('transaction abort activeStep', reason, targetStep);
+            return;
+          }
+          syncLog('activeStep change', reason, targetStep);
+          showToast('已切換至步驟 ' + targetStep, 2000);
+        }).catch(function (err) {
+          setActionLock('step', false);
+          diagnostics.lastErrorCode = (err && err.code) || 'step-fail';
+          showToast('切換步驟失敗：' + diagnostics.lastErrorCode, 3600);
+        });
+      }
+
+      function validateStepGate(targetStep) {
+        const f = (currentRoomData && currentRoomData.fields) || {};
+        const st = STATIONS[(currentRoomData.meta && currentRoomData.meta.selectedStation) || renderedStationId] || STATIONS.lake;
+        const moveChars = countChars(f.move);
+        const sceneChars = countChars(f.obsOverall);
+        const detailChars = countChars(f.obsDetail);
+        const feelChars = countChars(f.feeling);
+        const senses = Array.isArray(f.senses) ? f.senses : [];
+        const reasons = [];
+
+        if (targetStep >= 2) {
+          if (moveChars < MIN_CHARS) reasons.push('1號同學尚欠 ' + (MIN_CHARS - moveChars) + ' 字');
+        }
+        if (targetStep >= 3) {
+          if (senses.length < 2) reasons.push('尚未選滿 2 種感官（已選 ' + senses.length + '）');
+          if (sceneChars < MIN_CHARS) reasons.push('2號尚欠 ' + (MIN_CHARS - sceneChars) + ' 字');
+          if (detailChars < MIN_CHARS) reasons.push('3號尚欠 ' + (MIN_CHARS - detailChars) + ' 字');
+        }
+        if (targetStep > 3) {
+          reasons.push('沒有步驟 ' + targetStep);
+        }
+        // completing step 3 checked elsewhere
+        if (reasons.length) {
+          return { ok: false, message: '尚不能前往步驟 ' + targetStep + '：' + reasons.join('；') };
+        }
+        return { ok: true, message: '' };
+      }
+
+      function explainNextStepBlockers() {
+        const step = Number(renderedStepNum) || 1;
+        const f = (currentRoomData && currentRoomData.fields) || {};
+        const st = STATIONS[renderedStationId] || STATIONS.lake;
+        const reasons = [];
+        if (step === 1) {
+          const deficit = MIN_CHARS - countChars(f.move);
+          if (deficit > 0) reasons.push('1號同學尚欠 ' + deficit + ' 字');
+        } else if (step === 2) {
+          const senses = Array.isArray(f.senses) ? f.senses : [];
+          if (senses.length < 2) reasons.push('尚未選滿 2 種感官（已選 ' + senses.length + '）');
+          const d2 = MIN_CHARS - countChars(f.obsOverall);
+          const d3 = MIN_CHARS - countChars(f.obsDetail);
+          if (d2 > 0) reasons.push('2號尚欠 ' + d2 + ' 字');
+          if (d3 > 0) reasons.push('3號尚欠 ' + d3 + ' 字');
+        } else if (step === 3) {
+          const gate = validateStepGate(3);
+          if (!gate.ok) reasons.push(gate.message.replace(/^尚不能前往步驟 3：/, '之前步驟尚欠：'));
+          const d4 = MIN_CHARS - countChars(f.feeling);
+          if (d4 > 0) reasons.push('4號尚欠 ' + d4 + ' 字');
+          if (!isFeelPersonalized(f, st)) reasons.push('4號仍未修改範本（請加入自己的真實感受）');
+        }
+        return reasons;
+      }
+
+      function setNextButtonReady(ready) {
+        const btn = stepDOMRefs.nextBtn;
+        if (!btn) return;
+        btn.disabled = false;
+        btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
+        btn.setAttribute('data-ready', ready ? 'true' : 'false');
+        btn.classList.toggle('is-aria-disabled', !ready);
+      }
       /* ========================================================================
          7. 核心快照分發器（保證寫作頁絕不重繪 DOM！）
          ======================================================================== */
@@ -3544,6 +4247,10 @@
 
       function triggerBoboFlightAndEnter(stationId) {
         if (isFlyingBobo) return;
+        if (!isSoloMode && cloudWritesBlocked()) {
+          showToast('正在重新連接雲端，暫時無法選景點。', 3200);
+          return;
+        }
         const st = STATIONS[stationId];
         if (!st) return;
 
@@ -3694,7 +4401,7 @@
             }) +
             '<div class="step-nav-footer">' +
               '<button type="button" class="btn-secondary" id="btnStepPrev">🗺️ 返回地圖</button>' +
-              '<button type="button" class="btn-primary" id="btnStepNext" disabled>前往下一步：👀 觀察景點 ➡️</button>' +
+              '<button type="button" class="btn-primary" id="btnStepNext" aria-disabled="true" data-ready="false">前往下一步：👀 觀察景點 ➡️</button>' +
             '</div>';
         } else if (stepNum === 2) {
           const sensesHtml =
@@ -3727,7 +4434,7 @@
             }) +
             '<div class="step-nav-footer">' +
               '<button type="button" class="btn-secondary" id="btnStepPrev">⬅️ 返回第一步：👣 移動</button>' +
-              '<button type="button" class="btn-primary" id="btnStepNext" disabled>前往下一步：❤️ 感受心聲 ➡️</button>' +
+              '<button type="button" class="btn-primary" id="btnStepNext" aria-disabled="true" data-ready="false">前往下一步：❤️ 感受心聲 ➡️</button>' +
             '</div>';
         } else {
           const feelCardsHtml =
@@ -3752,7 +4459,7 @@
             }) +
             '<div class="step-nav-footer">' +
               '<button type="button" class="btn-secondary" id="btnStepPrev">⬅️ 返回第二步：👀 觀察</button>' +
-              '<button type="button" class="btn-orange" id="btnStepNext" disabled>✨ 完成尋頁任務！修復導賞手冊</button>' +
+              '<button type="button" class="btn-orange" id="btnStepNext" aria-disabled="true" data-ready="false">✨ 完成尋頁任務！修復導賞手冊</button>' +
             '</div>';
         }
 
@@ -3788,21 +4495,25 @@
         stepDOMRefs.nextBtn = $('btnStepNext');
 
         stepDOMRefs.prevBtn.addEventListener('click', function () {
+          if (!isSoloMode && cloudWritesBlocked()) { showToast('同步中斷期間禁止切換步驟。', 3000); return; }
           flushAllFieldSyncs();
           if (stepNum === 1) {
             updateRoomAtomic({ 'meta/phase': 'map' });
-            if (currentRoomData) { currentRoomData.meta.phase = 'map'; handleRoomSnapshot(currentRoomData); }
           } else {
-            updateRoomAtomic({ 'meta/activeStep': stepNum - 1 });
-            if (currentRoomData) { currentRoomData.meta.activeStep = stepNum - 1; handleRoomSnapshot(currentRoomData); }
+            advanceActiveStep(stepNum - 1, 'prev-btn');
           }
         });
 
         stepDOMRefs.nextBtn.addEventListener('click', function () {
+          if (!isSoloMode && cloudWritesBlocked()) { showToast('同步中斷期間禁止切換步驟。', 3000); return; }
           flushAllFieldSyncs();
+          if (stepDOMRefs.nextBtn.getAttribute('data-ready') === 'false' || stepDOMRefs.nextBtn.getAttribute('aria-disabled') === 'true') {
+            const reasons = explainNextStepBlockers();
+            showToast(reasons.length ? reasons.join('；') : '尚未達到前往下一步的條件。', 4500);
+            return;
+          }
           if (stepNum < 3) {
-            updateRoomAtomic({ 'meta/activeStep': stepNum + 1 });
-            if (currentRoomData) { currentRoomData.meta.activeStep = stepNum + 1; handleRoomSnapshot(currentRoomData); }
+            advanceActiveStep(stepNum + 1, 'next-btn');
           } else {
             completeExpedition();
           }
@@ -4025,11 +4736,14 @@
           currentRoomData.fields.feeling = templateText;
           currentRoomData.fields.feelTemplate = templateText;
         }
-
-        updateRoomAtomic({
-          'fields/feeling': templateText,
-          'fields/feelTemplate': templateText
-        });
+        if (currentRoomData && currentRoomData.fieldMeta) {
+          fieldBaseRevision.feeling = Number((currentRoomData.fieldMeta.feeling || {}).revision) || 0;
+          fieldBaseRevision.feelTemplate = Number((currentRoomData.fieldMeta.feelTemplate || {}).revision) || 0;
+        }
+        editorGuard.pendingValues.feeling = templateText;
+        editorGuard.pendingValues.feelTemplate = templateText;
+        flushFieldSync('feelTemplate');
+        flushFieldSync('feeling');
         syncStepDataToDOM();
         showToast('已載入參考開頭句！請用 Apple Pencil 修改並加上你的真實感受（最少 20 字）。', 3200);
         ta.focus();
@@ -4037,6 +4751,10 @@
 
       function toggleSenseSelection(senseId) {
         if (!currentRoomData || !currentRoomData.fields) return;
+        if (!isSoloMode && cloudWritesBlocked()) {
+          showToast('正在重新連接雲端，暫時無法更改感官選擇。', 3000);
+          return;
+        }
         let senses = Array.isArray(currentRoomData.fields.senses) ? currentRoomData.fields.senses.slice() : [];
         const idx = senses.indexOf(senseId);
         if (idx >= 0) {
@@ -4049,7 +4767,11 @@
           senses.push(senseId);
         }
         currentRoomData.fields.senses = senses;
-        updateRoomAtomic({ 'fields/senses': senses });
+        if (currentRoomData.fieldMeta && currentRoomData.fieldMeta.senses) {
+          fieldBaseRevision.senses = Number(currentRoomData.fieldMeta.senses.revision) || 0;
+        }
+        editorGuard.pendingValues.senses = senses;
+        flushFieldSync('senses');
         const st = STATIONS[renderedStationId] || STATIONS.lake;
         populateChipsForField('obsDetail', st);
         syncStepDataToDOM();
@@ -4063,6 +4785,9 @@
           currentRoomData.fields[fid] = val;
         }
         editorGuard.pendingValues[fid] = val;
+        if (currentRoomData && currentRoomData.fieldMeta && currentRoomData.fieldMeta[fid]) {
+          fieldBaseRevision[fid] = Number(currentRoomData.fieldMeta[fid].revision) || 0;
+        }
         syncStepDataToDOM();
 
         clearTimeout(editorGuard.debounceTimers[fid]);
@@ -4074,13 +4799,93 @@
       function flushFieldSync(fid) {
         clearTimeout(editorGuard.debounceTimers[fid]);
         editorGuard.debounceTimers[fid] = null;
-        if (editorGuard.pendingValues[fid] !== null) {
+        if (editorGuard.pendingValues[fid] === null || editorGuard.pendingValues[fid] === undefined) return;
+
+        if (isSoloMode) {
           const valToSend = editorGuard.pendingValues[fid];
           editorGuard.pendingValues[fid] = null;
-          const upd = {};
-          upd['fields/' + fid] = valToSend;
-          updateRoomAtomic(upd);
+          if (currentRoomData && currentRoomData.fields) currentRoomData.fields[fid] = valToSend;
+          return;
         }
+
+        if (cloudWritesBlocked()) {
+          syncLog('write queued draft-only', fid, connectionState);
+          return; // keep pendingValues for reconnect flush
+        }
+
+        if (fieldInFlight[fid]) {
+          syncLog('write coalesce wait in-flight', fid);
+          return; // keep latest pending; resume after in-flight completes
+        }
+
+        commitFieldWrite(fid);
+      }
+
+      function commitFieldWrite(fid) {
+        if (!firebaseDb || !currentSessionId || !currentRoomId || !authUid) return;
+        if (editorGuard.pendingValues[fid] === null || editorGuard.pendingValues[fid] === undefined) return;
+
+        const valToSend = editorGuard.pendingValues[fid];
+        const expectedRev = Number(fieldBaseRevision[fid] || 0);
+        const fieldRef = roomRef(currentSessionId, currentRoomId).child('fields/' + fid);
+        fieldInFlight[fid] = true;
+        bumpPendingWrites(1);
+        syncLog('write queued field', fid, 'baseRev', expectedRev);
+
+        fieldRef.transaction(function (cur) {
+          cur = cur || { value: (fid === 'senses' ? [] : ''), updatedAt: 0, updatedBy: '', revision: 0 };
+          const remoteRev = Number(cur.revision) || 0;
+          if (remoteRev !== expectedRev) {
+            return; // conflict abort
+          }
+          return {
+            value: valToSend,
+            updatedAt: serverTimestamp(),
+            updatedBy: authUid,
+            revision: remoteRev + 1
+          };
+        }).then(function (result) {
+          fieldInFlight[fid] = false;
+          bumpPendingWrites(-1);
+          if (!result.committed) {
+            diagnostics.lastErrorCode = 'field-conflict';
+            syncLog('write failure field conflict', fid);
+            showToast('「' + fid + '」內容與雲端衝突，未覆蓋伺服器版本。請稍候再試或重新載入。', 4500);
+            // re-read will arrive via room listener; keep local draft in pending for user awareness
+            return;
+          }
+          diagnostics.lastSuccessfulWriteAt = Date.now();
+          editorGuard.pendingValues[fid] = null;
+          const written = result.snapshot.val() || {};
+          fieldBaseRevision[fid] = Number(written.revision) || (expectedRev + 1);
+          if (currentRoomData) {
+            if (!currentRoomData.fieldMeta) currentRoomData.fieldMeta = {};
+            currentRoomData.fieldMeta[fid] = readFieldEnvelope(written, valToSend);
+            if (currentRoomData.fields) currentRoomData.fields[fid] = written.value;
+          }
+          syncLog('write success field', fid, 'rev', fieldBaseRevision[fid]);
+          // if newer keystrokes arrived during in-flight, send again
+          if (editorGuard.pendingValues[fid] !== null && editorGuard.pendingValues[fid] !== undefined) {
+            fieldBaseRevision[fid] = Number(fieldBaseRevision[fid]) || 0;
+            commitFieldWrite(fid);
+          }
+        }).catch(function (err) {
+          fieldInFlight[fid] = false;
+          bumpPendingWrites(-1);
+          diagnostics.lastErrorCode = (err && err.code) || 'field-write-fail';
+          syncLog('write failure field', fid, diagnostics.lastErrorCode);
+          showToast('欄位同步失敗：' + diagnostics.lastErrorCode + '（草稿仍保留，不會丟棄）', 4200);
+          if (connectionState === 'online') setConnectionState('reconnecting', 'field-write-fail');
+        });
+      }
+
+      function flushPendingFieldWrites(reason) {
+        syncLog('flush pending fields', reason || '');
+        ['move', 'obsOverall', 'obsDetail', 'feeling', 'senses', 'feelTemplate'].forEach(function (fid) {
+          if (editorGuard.pendingValues[fid] !== null && editorGuard.pendingValues[fid] !== undefined) {
+            flushFieldSync(fid);
+          }
+        });
       }
 
       function flushAllFieldSyncs() {
@@ -4132,12 +4937,16 @@
 
           const remoteVal = String(f[fid] || '');
           const isFocused = (document.activeElement === ta);
-          /* 書寫中／剛 Scribble 完／Pencil 仍活躍／本地鎖內：禁止 Firebase 回傳覆寫 */
-          const blockRemoteOverwrite = isFocused || isFieldLocallyGuarded(fid);
+          /* 書寫中／剛 Scribble 完／Pencil 仍活躍／本地鎖內／有未送出草稿：禁止 Firebase 回傳覆寫 */
+          const hasPending = editorGuard.pendingValues[fid] !== null && editorGuard.pendingValues[fid] !== undefined;
+          const blockRemoteOverwrite = isFocused || isFieldLocallyGuarded(fid) || hasPending || fieldInFlight[fid];
+          const remoteRev = Number((currentRoomData.fieldMeta && currentRoomData.fieldMeta[fid] && currentRoomData.fieldMeta[fid].revision) || 0);
+          const localSeenRev = Number(fieldBaseRevision[fid] || 0);
 
           if (!blockRemoteOverwrite) {
-            if (ta.value !== remoteVal) {
+            if (remoteRev >= localSeenRev && ta.value !== remoteVal) {
               ta.value = remoteVal;
+              fieldBaseRevision[fid] = remoteRev;
             }
           }
 
@@ -4224,18 +5033,20 @@
         }
 
         if (stepDOMRefs.nextBtn) {
+          let ready = false;
           if (renderedStepNum === 1) {
             const liveMove = stepDOMRefs.textareas.move ? stepDOMRefs.textareas.move.value : f.move;
-            stepDOMRefs.nextBtn.disabled = countChars(liveMove) < MIN_CHARS;
+            ready = countChars(liveMove) >= MIN_CHARS;
           } else if (renderedStepNum === 2) {
             const liveScene = stepDOMRefs.textareas.obsOverall ? stepDOMRefs.textareas.obsOverall.value : f.obsOverall;
             const liveDetail = stepDOMRefs.textareas.obsDetail ? stepDOMRefs.textareas.obsDetail.value : f.obsDetail;
-            stepDOMRefs.nextBtn.disabled = !(sensesCount === 2 && countChars(liveScene) >= MIN_CHARS && countChars(liveDetail) >= MIN_CHARS);
+            ready = sensesCount === 2 && countChars(liveScene) >= MIN_CHARS && countChars(liveDetail) >= MIN_CHARS;
           } else if (renderedStepNum === 3) {
             const liveFeel = stepDOMRefs.textareas.feeling ? stepDOMRefs.textareas.feeling.value : f.feeling;
             const livePersOk = isFeelPersonalized({ feeling: liveFeel, feelTemplate: f.feelTemplate }, st);
-            stepDOMRefs.nextBtn.disabled = !(moveOk && obsOk && livePersOk && countChars(liveFeel) >= MIN_CHARS);
+            ready = moveOk && obsOk && livePersOk && countChars(liveFeel) >= MIN_CHARS;
           }
+          setNextButtonReady(ready && !(cloudWritesBlocked() && !isSoloMode));
         }
 
         updateInspirationBag(f);
@@ -5189,9 +6000,10 @@
           leaveRoomQuietly();
           joinedViaRoomQuery = false;
           setQrDeepLinkBannerVisible(false);
-          setRoomQueryInUrl(null);
+          setSessionRoomQueryInUrl(currentSessionId, null);
           $('lobbyRoleRoom').style.display = 'none';
           $('lobbyRoomPicker').style.display = 'block';
+          if (currentSessionId && connectionState === 'online') attachSummaryListener(currentSessionId);
         });
 
         $('btnResetRoom').addEventListener('click', resetCurrentRoom);
@@ -5205,8 +6017,29 @@
         });
 
         $('btnTeacherSolo').addEventListener('click', startTeacherSoloMode);
-        $('btnOpenQrDashboard').addEventListener('click', openQrDashboard);
-        $('btnOpenQrDashboardTop').addEventListener('click', openQrDashboard);
+        if ($('btnCreateSession')) $('btnCreateSession').addEventListener('click', createTeacherSession);
+        if ($('btnToggleDiag')) {
+          $('btnToggleDiag').addEventListener('click', function () {
+            const panel = $('diagPanel');
+            if (!panel) return;
+            panel.classList.toggle('open');
+            updateDiagnosticsPanel();
+          });
+        }
+        $('btnOpenQrDashboard').addEventListener('click', function () {
+          if (!currentSessionId) {
+            showToast('請先按「建立課堂 Session」，QR 才會含 session 參數。', 4200);
+            return;
+          }
+          openQrDashboard();
+        });
+        $('btnOpenQrDashboardTop').addEventListener('click', function () {
+          if (!currentSessionId) {
+            showToast('請先按「建立課堂 Session」，QR 才會含 session 參數。', 4200);
+            return;
+          }
+          openQrDashboard();
+        });
         $('btnCopyAllRoomLinks').addEventListener('click', function () {
           const all = ROOM_IDS.map(function (rid, idx) {
             return '第' + (idx + 1) + '組（' + rid + '）：' + buildClassroomJoinUrl(rid);
@@ -5238,12 +6071,12 @@
         $('stepPillsContainer').querySelectorAll('.step-pill').forEach(function (pill) {
           pill.addEventListener('click', function () {
             const targetStep = Number(pill.getAttribute('data-step'));
-            flushAllFieldSyncs();
-            updateRoomAtomic({ 'meta/activeStep': targetStep });
-            if (currentRoomData) {
-              currentRoomData.meta.activeStep = targetStep;
-              handleRoomSnapshot(currentRoomData);
+            if (!isSoloMode && cloudWritesBlocked()) {
+              showToast('同步中斷期間禁止切換步驟。', 3000);
+              return;
             }
+            flushAllFieldSyncs();
+            advanceActiveStep(targetStep, 'step-pill');
           });
         });
 
@@ -5351,7 +6184,8 @@
         bindGlobalEvents();
         updateArchiveCounter();
         initSyncEngine();
-        /* ?room= 深連結改於 setSyncPill(cloud|local) 就緒後套用，確保走正確同步模式 */
+        updateTeacherUi();
+        updateSyncChrome();
       };
     })();
   </script>
